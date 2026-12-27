@@ -172,7 +172,7 @@ test('Voice fills the draft for review and reads the latest reply on demand',()=
  let recognition,spoken;
  class SpeechRecognition{start(){recognition=this}}
  const voice=vm.runInNewContext(source.slice(source.indexOf('let voiceInput='),source.indexOf('function renderGenie()'))+';({dictate,readReply})',{
-  window:{SpeechRecognition,speechSynthesis:{speak:u=>spoken=u.text}},
+  window:{SpeechRecognition,speechSynthesis:{speak:u=>spoken=u.text,cancel:()=>{spoken=null}}},
   SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
   messages:[{role:'bot',text:'Your cart is ready'}],$:id=>id==='#chatInput'?input:button
  });
@@ -181,6 +181,48 @@ test('Voice fills the draft for review and reads the latest reply on demand',()=
  recognition.onend();
  assert.equal(input.value,'rice please');assert.equal(button.textContent,'Speak');
  voice.readReply();assert.equal(spoken,'Your cart is ready');
+ voice.dictate();assert.equal(spoken,null);
+});
+test('Budget follow-ups change language and accept a one-order total without changing the profile',async()=>{
+ const token=await newUser({city:'Bengaluru',diet:'jain',allergens:['peanut','gluten'],budget:500});
+ await mcp(token,'add_to_cart',{dish_id:'D2106',quantity:2});
+ const chat=message=>request('/api/chat',token,{message});
+ const initial=await chat('not spicy but contains rice');
+ assert.match(initial.message,/₹182 over/);
+ const again=await chat('I have a higher budget, add anyway');
+ assert.match(again.message,/Please increase your budget/);
+ const follow=await chat('han main Apna budget reduce Nahin karungi Mera higher budget hai tum uska tension Bina liye add karo');
+ assert.match(follow.message,/Naya total budget/);assert.equal(follow.cart.total,682);
+ const increased=await chat('1200');
+ assert.equal(increased.action,'preview',increased.message);
+ assert.ok(increased.cart.total<=1200);
+ assert.equal((await request('/api/me',token)).profile.budget,500);
+ assert.equal((await chat('haan')).action,'extra_confirmation');
+ const placed=await chat('haan');assert.match(placed.message,/place ho gaya/);
+ assert.equal((await request('/api/orders',token)).orders[0].id,placed.order.id);
+});
+test('Time suggestions in English and Hinglish stay within profile and leave cart unchanged',async()=>{
+ const token=await newUser({city:'Delhi',diet:'jain',allergens:['peanut','gluten']});
+ for(const [message,pattern] of [['suggest me something based on time',/For (breakfast|lunch|evening snacks|dinner)/],['abhi kya khau',/ke liye/]]){
+  const answer=await request('/api/chat',token,{message});
+  assert.match(answer.message,pattern);
+  assert.equal(answer.cart.total,0);
+  assert.ok(answer.suggestions.every(d=>d.jain_friendly&&!d.allergens.some(a=>['peanut','gluten'].includes(a))));
+ }
+});
+test('Usual ranks repeated orders, respects restaurant and excludes cancellations',async()=>{
+ const {agentTurn,fresh}=await import('../dist/server/index.js');
+ const user=profile({city:'Delhi',budget:5000}),state=fresh();
+ const options=dishes.filter(d=>allowed(d,user));
+ const a=options[0],b=options.find(d=>d.restaurant_id!==a.restaurant_id);
+ const past=d=>({status:'DELIVERED',items:[{...d,quantity:1,restaurant_name:restaurants.find(r=>r.id===d.restaurant_id).name}]});
+ state.orders=[past(b),past(a),past(a)];
+ assert.equal(agentTurn('my usual',user,state).cart.items[0].id,a.id);
+ state.cart={};state.chat={};
+ const restaurant=state.orders[0].items[0].restaurant_name;
+ assert.equal(agentTurn('my usual from '+restaurant,user,state).cart.items[0].id,b.id);
+ state.orders[0].status='CANCELLED';state.cart={};state.chat={};
+ assert.equal(agentTurn('my usual from '+restaurant,user,state).action,'clarify');
 });
 test('MCP handshake and required tools',async()=>{let r=await request('/mcp',u,{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26'}});assert.equal(r.result.protocolVersion,'2025-03-26');r=await request('/mcp',u,{jsonrpc:'2.0',id:2,method:'tools/list'});assert.equal(r.result.tools.length,8)});
 test('MCP denies missing bearer',async()=>assert.equal((await request('/mcp',null,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'view_cart'}})).status,401));
@@ -226,6 +268,8 @@ test('Public landing and account routes, protected dashboard, profile, search, c
  const email='workflow-'+crypto.randomUUID()+'@example.test',password='unique-demo-testing-26!';
  const post=async(path,body,cookie='')=>{const x=await fetch(app.url+path,{method:'POST',headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)});return {status:x.status,body:await x.json(),cookie:x.headers.get('set-cookie')?.split(';')[0]}};
  const signed=await post('/api/auth/signup',{email,password,name:'Test Foodie',city:'Mumbai',diet:'veg'});assert.equal(signed.body.profile.diet,'veg');assert.equal(signed.status,200);let cookie=signed.cookie;
+ assert.equal((await html('/',cookie)).location,'/dashboard');
+ assert.match((await html('/dashboard',cookie)).body,/href="\/dashboard#home" class="brand"/);
  assert.equal((await html('/dashboard',cookie)).status,200);assert.equal((await html('/login',cookie)).location,'/dashboard');
  const updated=await post('/api/profile',{city:'Bengaluru',address:'Fictional test address',diet:'veg',allergens:['peanut'],budget:600},cookie);assert.equal(updated.body.profile.city,'Bengaluru');assert.equal(updated.body.profile.address,'Fictional test address');
  const menu=await post('/api/search',{query:'dosa',limit:3000},cookie);assert.ok(menu.body.dishes.length);assert.ok(menu.body.dishes[0].name.toLowerCase().includes('dosa'));assert.ok(menu.body.dishes.every(d=>d.veg_type==='veg'&&!d.allergens.includes('peanut')));

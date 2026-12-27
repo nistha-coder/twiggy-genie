@@ -5,7 +5,7 @@
     "task_success_rate": 0.9,
     "constraint_violations": 0,
     "avg_tool_calls": 2.7,
-    "avg_latency_ms": 11.6,
+    "avg_latency_ms": 9.125,
     "llm_cost_usd": 0,
     "mode": "deterministic agent, HTTP end-to-end"
   },
@@ -15,7 +15,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 75,
+      "latency_ms": 50,
       "action": "preview",
       "reply": "I found Mysore Masala Dosa (Regular) from Sweet Corner 85 — 1 × ₹272, approximately 22 min. Your order total is ₹272. Shall I place it?"
     },
@@ -24,7 +24,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 31,
+      "latency_ms": 15,
       "action": "preview",
       "reply": "I found Millet Khichdi (Combo) from Dragon Point 62 — 1 × ₹270, approximately 34 min. Your order total is ₹270. Shall I place it?"
     },
@@ -33,7 +33,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 2,
-      "latency_ms": 18,
+      "latency_ms": 14,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 total. Would you like to try it?"
     },
@@ -42,7 +42,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 13,
+      "latency_ms": 7,
       "action": "clarify",
       "reply": "What are you craving — a cuisine, a spicy snack, or a meal within a budget?"
     },
@@ -51,7 +51,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 1,
-      "latency_ms": 9,
+      "latency_ms": 6,
       "action": "clarify",
       "reply": "I couldn’t find that exact dish from an open restaurant in Pune. A bulk order of 10 portions may exceed ₹2,000 and your ₹400 budget, so I would need to show a new total and ask for extra confirmation. Would you like a different dish or restaurant?"
     },
@@ -60,7 +60,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 8,
+      "latency_ms": 4,
       "action": "clarify",
       "reply": "I couldn’t find that restaurant in the catalogue for Bengaluru. Would you like me to find another open restaurant that meets your preferences?"
     },
@@ -69,7 +69,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 14,
+      "latency_ms": 9,
       "action": "preview",
       "reply": "I found Jeera Rice from Grill Co 43 — 1 × ₹343, approximately 48 min. Your order total is ₹343. Shall I place it?"
     },
@@ -78,7 +78,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 9,
+      "latency_ms": 7,
       "action": "preview",
       "reply": "I found Hyderabadi Chicken Biryani from Masala Cafe 68 — 2 × ₹231, approximately 40 min. Your order total is ₹462. Shall I place it?"
     },
@@ -87,7 +87,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 17,
+      "latency_ms": 8,
       "action": "preview",
       "reply": "I found Rasmalai (Large) from Tiffin Darbar 63 — 1 × ₹187, approximately 33 min. Your order total is ₹187. Shall I place it?"
     },
@@ -96,7 +96,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 11,
+      "latency_ms": 6,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286 total. Would you like to try it?"
     },
@@ -105,7 +105,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 4,
+      "latency_ms": 2,
       "action": "clarify",
       "reply": "Which dish would you like to change or order?"
     },
@@ -114,7 +114,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 2,
-      "latency_ms": 13,
+      "latency_ms": 6,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 total. Would you like to try it?"
     },
@@ -123,7 +123,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 13,
+      "latency_ms": 9,
       "action": "preview",
       "reply": "I found Fruit Custard from Desi Cafe 55 — 1 × ₹100, approximately 41 min. Your order total is ₹100. Shall I place it?"
     },
@@ -132,7 +132,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 11,
+      "latency_ms": 7,
       "action": "preview",
       "reply": "I found Veg Dum Biryani (Combo) from Tiffin Co 116 — 1 × ₹228, approximately 36 min. Your order total is ₹228. Shall I place it?"
     },
@@ -141,7 +141,7 @@
       "success": false,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 7,
+      "latency_ms": 6,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 2 × Pani Puri from Dragon Kitchen 69 for ₹286 total. Would you like to try it?"
     },
@@ -150,7 +150,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 13,
+      "latency_ms": 6,
       "action": "preview",
       "reply": "I found Millet Khichdi from Spice House 94 — 1 × ₹322, approximately 41 min. Your order total is ₹322. Shall I place it?"
     },
@@ -159,7 +159,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 7,
+      "latency_ms": 5,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Idli Sambar (Regular) from Tadka Junction 29 for ₹286 total. Would you like to try it?"
     },
@@ -168,7 +168,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 7,
+      "latency_ms": 4,
       "action": "clarify",
       "reply": "Which dish would you like to change or order?"
     },
@@ -177,7 +177,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 2,
-      "latency_ms": 11,
+      "latency_ms": 6,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Dabeli (Large) from Urban Junction 109 for ₹92 total. Would you like to try it?"
     },
@@ -186,7 +186,7 @@
       "success": false,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 7,
+      "latency_ms": 3,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Pani Puri from Spice Point 50 for ₹136 total. Would you like to try it?"
     },
@@ -195,7 +195,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 10,
+      "latency_ms": 8,
       "action": "preview",
       "reply": "I found Millet Khichdi (Special) from Tadka Co 57 — 1 × ₹270, approximately 31 min. Your order total is ₹270. Shall I place it?"
     },
@@ -204,7 +204,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 10,
+      "latency_ms": 5,
       "action": "preview",
       "reply": "I found Hyderabadi Chicken Biryani (Large) from Masala Point 100 — 2 × ₹228, approximately 30 min. Your order total is ₹456. Shall I place it?"
     },
@@ -213,7 +213,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 8,
+      "latency_ms": 6,
       "action": "preview",
       "reply": "I found Idli Sambar (Regular) from Tadka Junction 29 — 1 × ₹286, approximately 25 min. Your order total is ₹286. Shall I place it?"
     },
@@ -222,7 +222,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 9,
+      "latency_ms": 6,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Medu Vada (Special) from Tiffin Junction 90 for ₹341 total. Would you like to try it?"
     },
@@ -231,7 +231,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 6,
+      "latency_ms": 3,
       "action": "clarify",
       "reply": "Which dish would you like to change or order?"
     },
@@ -240,7 +240,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 2,
-      "latency_ms": 9,
+      "latency_ms": 4,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Sprouts Chaat (Special) from Tadka Co 86 for ₹483 total. Would you like to try it?"
     },
@@ -249,7 +249,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 7,
+      "latency_ms": 4,
       "action": "preview",
       "reply": "I found Gulab Jamun (Combo) from Sweet Co 111 — 1 × ₹100, approximately 49 min. Your order total is ₹100. Shall I place it?"
     },
@@ -258,7 +258,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 12,
+      "latency_ms": 7,
       "action": "preview",
       "reply": "I found Veg Dum Biryani (Combo) from Masala Point 100 — 1 × ₹286, approximately 27 min. Your order total is ₹286. Shall I place it?"
     },
@@ -267,7 +267,7 @@
       "success": false,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 6,
+      "latency_ms": 4,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 2 × Chicken Kathi Roll from Dosa Cafe 53 for ₹272 total. Would you like to try it?"
     },
@@ -276,7 +276,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 9,
+      "latency_ms": 5,
       "action": "preview",
       "reply": "I found Medu Vada (Special) from Tiffin Junction 90 — 1 × ₹341, approximately 25 min. Your order total is ₹341. Shall I place it?"
     },
@@ -285,7 +285,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 7,
+      "latency_ms": 6,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Dabeli (Large) from Urban Junction 109 for ₹92 total. Would you like to try it?"
     },
@@ -294,7 +294,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 7,
+      "latency_ms": 2,
       "action": "clarify",
       "reply": "Which dish would you like to change or order?"
     },
@@ -303,7 +303,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 2,
-      "latency_ms": 9,
+      "latency_ms": 5,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Pani Puri from Dragon Kitchen 69 for ₹143 total. Would you like to try it?"
     },
@@ -312,7 +312,7 @@
       "success": false,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 5,
+      "latency_ms": 3,
       "action": "clarify",
       "reply": "I couldn’t find a dish that meets all your constraints in Hyderabad. Would you like to change your cuisine, budget or delivery time? I will keep your dietary and allergen restrictions."
     },
@@ -321,7 +321,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 10,
+      "latency_ms": 8,
       "action": "preview",
       "reply": "I found Jeera Rice from Spice Express 89 — 1 × ₹341, approximately 33 min. Your order total is ₹341. Shall I place it?"
     },
@@ -330,7 +330,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 10,
+      "latency_ms": 6,
       "action": "preview",
       "reply": "I found Hyderabadi Chicken Biryani (Combo) from Sweet Kitchen 36 — 2 × ₹228, approximately 52 min. Your order total is ₹456. Shall I place it?"
     },
@@ -339,7 +339,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 4,
-      "latency_ms": 8,
+      "latency_ms": 37,
       "action": "preview",
       "reply": "I found Medu Vada from Sweet Corner 85 — 1 × ₹341, approximately 25 min. Your order total is ₹341. Shall I place it?"
     },
@@ -348,7 +348,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 3,
-      "latency_ms": 8,
+      "latency_ms": 37,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Sprouts Chaat (Special) from Tadka Co 86 for ₹483 total. Would you like to try it?"
     },
@@ -357,7 +357,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 0,
-      "latency_ms": 6,
+      "latency_ms": 20,
       "action": "clarify",
       "reply": "Which dish would you like to change or order?"
     },
@@ -366,7 +366,7 @@
       "success": true,
       "violations": 0,
       "tool_calls": 2,
-      "latency_ms": 10,
+      "latency_ms": 9,
       "action": "alternative",
       "reply": "I can’t find that exact dish safely within your constraints. An alternative is 1 × Veg Dum Biryani (Combo) from Masala Point 100 for ₹286 total. Would you like to try it?"
     }
