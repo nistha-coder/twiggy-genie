@@ -15,7 +15,11 @@ export async function start(port=0,filename=':memory:',settings={}){
  let chunks=[];for await(const chunk of req)chunks.push(chunk);let body=chunks.length?Buffer.concat(chunks):undefined;
  let headers=new Headers(req.headers);for(const k of [...headers.keys()])if(k.startsWith('oai-authenticated-'))headers.delete(k);
  const r=await worker.fetch(new Request('http://localhost:'+server.address().port+req.url,{method:req.method,headers,...(body&&req.method!=='GET'&&req.method!=='HEAD'?{body}:{})}),{DB,...settings});
- res.writeHead(r.status,Object.fromEntries(r.headers));if(r.body){for await(const c of r.body)res.write(c)}res.end()
+ res.writeHead(r.status,Object.fromEntries(r.headers));if(r.body){
+  const reader=r.body.getReader();
+  res.once('close',()=>reader.cancel().catch(()=>{}));
+  while(!res.destroyed){const {done,value}=await reader.read();if(done)break;res.write(value)}
+ }res.end()
  }catch(e){res.writeHead(500);res.end(JSON.stringify({error:e.message}))}});
  await new Promise(resolve=>server.listen(port,'0.0.0.0',resolve));return{server,url:'http://127.0.0.1:'+server.address().port,close:()=>new Promise(r=>server.close(()=>{DB.close();r()}))}
 }

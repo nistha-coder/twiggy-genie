@@ -2,11 +2,11 @@
 
 A food-delivery marketplace and conversational ordering assistant built for the Twiggy Genie challenge using the supplied dataset. This is a simulated commerce application: orders do not charge money or dispatch delivery riders.
 
-Hosted site: https://twiggy-genie-food.bizines-3090.chatgpt.site
+Earlier hosted build (these local changes require redeployment): https://twiggy-genie-food.bizines-3090.chatgpt.site
 
 ## Run locally (Windows CMD)
 
-Requires Node.js 24+ (built-in SQLite), no npm dependencies.
+Tested with Node.js 22.23.5 (built-in SQLite), no npm dependencies.
 
 ```cmd
 copy .env.example .env
@@ -48,8 +48,7 @@ Real email/password signup and login use salted password hashes, a seven-day Htt
 ### Test token (required contract)
 
 ```bash
-BASE=https://twiggy-genie-food.bizines-3090.chatgpt.site
-# or BASE=http://localhost:3000
+BASE=http://localhost:3000
 TOKEN=$(curl -s -X POST "$BASE/api/eval/token" \
  -H 'Content-Type: application/json' \
  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | python -c 'import sys,json;print(json.load(sys.stdin)["token"])')
@@ -63,7 +62,7 @@ Streamable HTTP, stateless JSON-RPC at `/mcp`. Use Bearer authorization: `Author
 Inspector configuration (Streamable HTTP): URL `$BASE/mcp`, custom header Authorization `Bearer <token>`. Cursor remote MCP configuration:
 
 ```json
-{"mcpServers":{"twiggy":{"url":"https://twiggy-genie-food.bizines-3090.chatgpt.site/mcp","headers":{"Authorization":"Bearer YOUR_TEST_TOKEN"}}}}
+{"mcpServers":{"twiggy":{"url":"http://localhost:3000/mcp","headers":{"Authorization":"Bearer YOUR_TEST_TOKEN"}}}}
 ```
 
 Example protocol calls:
@@ -77,7 +76,12 @@ curl -s "$BASE/mcp" -H "Authorization: Bearer $TOKEN" -H 'Content-Type: applicat
 Eight tools: **search_restaurants**, **get_menu**, **add_to_cart**, **view_cart**, **preview_order**, **place_order**, **track_order**, **cancel_order**. Set `quantity:0` to remove, `replace:true` to set quantity. Use dataset IDs. `place_order` requires `confirmation_id` from preview; for totals over ₹2,000 additionally require `confirm_high_value:true`, and for totals above the profile budget require `confirm_over_budget:true`. Clients must obtain explicit human confirmation, plus separate explicit approval for high/over-budget totals.
 
 ## Genie
-Open Genie beside the profile icon, or use the floating corner button. Genie has streaming text, readable tool-call traces, a live cart, clarification when uncertain, quantity changes, swaps and reorders. Orders wait for an explicit yes. Order history updates the simulator every six seconds. Try:
+
+Veg only and Jain-friendly apply to browsing, the cart, Genie and MCP until you toggle the preference off or choose All food. Your saved profile still applies. Incompatible items stay visible with a warning. Remove them to continue. Select the filter again after upgrading because previous versions kept the selection only in browser memory.
+
+Try “not sweet, anything under 700 under 30 mins” or “sirf veg teekha 900 ke andar moongfali nahi”, followed by “do kar do”. Hinglish support covers a limited set of phrases. Dessert exclusions use the supplied Desserts category.
+
+Open Genie beside the profile icon, or use the floating corner button. Genie has streaming text, readable tool-call traces, a live cart, clarification when uncertain, quantity changes, swaps and reorders. Orders wait for an explicit yes. My Orders refreshes every six seconds. Genie receives the latest order status through an authenticated event stream while the chat is open. Try:
 - "Order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"
 - "Make it two"
 - "Swap for something less spicy"
@@ -96,7 +100,7 @@ GROQ_API_KEY=YOUR_GROQ_KEY
 GROQ_MODEL=openai/gpt-oss-20b
 ```
 
-If Gemini times out, responds non-2xx, or returns invalid structured output, Genie tries Groq; if both fail, it uses a local deterministic guarded engine. The legacy GENIE_* custom provider is optional. The tool trace identifies the chosen provider. Only user messages are sent to the configured provider; catalogue descriptions and private account records are not. The external providers and actual costs were not tested with real keys. Tests simulate Gemini failures and Groq success. No keys are needed to run the local demo. Eval/test commands use isolated local SQLite and deterministic mode. Do not submit real passwords or payment details to the demo.
+If Gemini times out, responds non-2xx, or returns invalid structured output, Genie tries Groq; if both fail, it uses a local deterministic guarded engine. The legacy GENIE_* custom provider is optional. The tool trace identifies the chosen provider. Only user messages are sent to the configured provider; catalogue descriptions and private account records are not. A live Groq fallback response was verified with a conflicting guest cart. Provider costs were not measured. Tests simulate Gemini failures and Groq success. No keys are needed to run the local demo. Eval/test commands use isolated local SQLite and deterministic mode. Do not submit real passwords or payment details to the demo.
 
 ## Features and trade-offs
 - 120 restaurants / 3,000 dishes, original IDs, six cities, search, diet/allergen/spice/price/rating/ETA filters, menus, persistent cart, address/profile, sign-in and logout, explicit checkout, status simulator and cancellation before preparation.
@@ -107,11 +111,11 @@ If Gemini times out, responds non-2xx, or returns invalid structured output, Gen
 - The state is stored as per-user JSON with optimistic concurrency; production would normalize order/cart line records, revoke/expire tokens, rate limit and add idempotency keys.
 - No hidden data text enters the agent planner. Cross-contact in real kitchens is not modeled; this is a dataset-backed demo, not a real-world allergy safety guarantee.
 - Tracking advances every 30 seconds (PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED), not actual travel; UI polls on My Orders.
-- A first-class public GitHub repository is not created by this build; push the supplied source to a new public repo after connecting your GitHub account. The Site's source repository is separate. Protocol interoperability tested via actual HTTP JSON-RPC requests, not a separate Claude Desktop/Cursor login.
+- [Public GitHub repository](https://github.com/nistha-coder/twiggy-genie). MCP Inspector 2.21.0 successfully called search_restaurants with a temporary bearer user over local Streamable HTTP. Use your deployed HTTPS origin for remote assistants.
 
 ## Results (local HTTP evaluation)
 
-`npm test`: 20/20 tests passed, covering MCP handshake/list, authentication, diet/allergens, closed restaurant, user isolation, invalid/replayed confirmations, revision-bound preview and extra approvals, city change, email signup/login/logout, persisted profile, simulated payments, Mumbai catalogue coverage, protected dashboard/account routes, exact existing-cart request, search relevance, alternative confirmation, mocked provider failover and Supabase adapter request isolation.
+`npm test`: 26/26 tests passed, covering MCP handshake/list, authentication, diet/allergens, closed restaurant, user isolation, invalid/replayed confirmations, revision-bound preview and extra approvals, city change, email signup/login/logout, persisted profile, simulated payments, Mumbai catalogue coverage, protected dashboard/account routes, exact existing-cart request, search relevance, alternative confirmation, mocked provider failover and Supabase adapter request isolation.
 
 `npm run eval`: runs all 40 supplied sample intents using fresh users over HTTP, including explicit confirmation if the agent produces a preview. Scoring is deterministic and is not an independent hidden-test score.
 
@@ -121,7 +125,7 @@ If Gemini times out, responds non-2xx, or returns invalid structured output, Gen
 | Success | 36 (90%) |
 | Detected constraint violations | 0 |
 | Average tool calls | 2.70 |
-| Average local round-trip latency | 7.70 ms |
+| Average local round-trip latency | 11.45 ms |
 | LLM API cost | $0 (deterministic mode) |
 
 Full individual results in `eval-results.json`. Four failures: #15 and #29 have no chicken biryani at open restaurants in the selected city; #20 and #34 have no qualifying dessert. The agent refuses or suggests a safe alternative rather than silently violating constraints. During implementation, we changed the alternative search to first preserve cuisine and safety, and only then offer a clearly labeled other-cuisine option; this keeps the constraint violation count at zero. Local measured latency is not a hosted/provider latency claim.

@@ -20,6 +20,95 @@ test('Unavailable meals quote the full alternative price and wait for consent',a
  assert.equal(accepted.action,'preview');
  assert.equal(accepted.cart.total,2*r.suggestions[0].price);
 });
+test('Veg only protects an existing chicken cart across chat, HTTP and MCP',async()=>{
+ const token=await newUser({city:'Delhi',diet:'nonveg',allergens:[]});
+ const chicken=dishes.find(d=>d.name==='Chicken Kathi Roll'&&allowed(d,profile({city:'Delhi'})));
+ const args={dish_id:chicken.id};
+ await mcp(token,'add_to_cart',args);
+ const previous=(await mcp(token,'preview_order')).structuredContent.confirmation_id;
+ const saved=await request('/api/order-diet',token,{diet:'veg'});
+ assert.deepEqual(saved.cart.conflicts,[chicken.name]);
+ assert.equal(saved.profile.diet,'nonveg');
+ await request('/api/chat/reset',token,{});
+ const answer=await request('/api/chat',token,{message:'order my stuffs in cart'});
+ assert.equal(answer.action,'clarify');assert.ok(answer.message.includes(chicken.name));
+ assert.equal((await mcp(token,'preview_order')).isError,true);
+ assert.equal((await request('/api/cart/add',token,args)).status,400);
+ assert.equal((await mcp(token,'place_order',{confirmation_id:previous})).isError,true);
+ const menu=(await mcp(token,'search_restaurants',{limit:3000})).structuredContent.dishes;
+ assert.ok(menu.length&&menu.every(d=>d.veg_type==='veg'));
+ await request('/api/order-diet',token,{diet:null});
+ assert.equal((await mcp(token,'place_order',{confirmation_id:previous})).isError,true);
+ await request('/api/profile',token,{diet:'veg'});
+ assert.equal((await request('/api/me',token)).cart.items.length,0);
+ await request('/api/order-diet',token,{diet:null});
+ assert.equal((await mcp(token,'add_to_cart',args)).isError,true);
+});
+test('No sweets survives a dessert search and preview uses the complete cart',async()=>{
+ const token=await newUser({city:'Delhi',diet:'nonveg',allergens:[]});
+ await request('/api/chat',token,{message:'show me desserts'});
+ const result=await request('/api/chat',token,{message:'not sweet it can be anything under 700 under 30 mins'});
+ assert.equal(result.action,'preview',result.message);
+ assert.ok(result.cart.items.every(d=>d.cuisine!=='Desserts'&&d.eta_minutes<=30));
+ assert.ok(result.cart.total<=700);
+ assert.doesNotMatch(result.message,/matches your dietary restrictions/i);
+ const sweet=dishes.find(d=>d.name==='Peanut Chikki'&&allowed(d,profile({city:'Delhi'})));
+ await mcp(token,'add_to_cart',{dish_id:sweet.id});
+ assert.notEqual((await request('/api/chat',token,{message:'yes'})).action,'placed');
+ assert.equal((await request('/api/chat',token,{message:'order my stuffs in cart'})).action,'clarify');
+});
+test('Jain mode persists across city changes and only returns Jain vegetarian dishes',async()=>{
+ const token=await newUser({city:'Delhi',diet:'nonveg',allergens:[]});
+ await request('/api/order-diet',token,{diet:'jain'});
+ await request('/api/profile',token,{city:'Mumbai'});
+ const result=await request('/api/search?veg=true',token);
+ assert.ok(result.dishes.length&&result.dishes.every(d=>d.jain_friendly&&d.veg_type==='veg'));
+});
+test('Hinglish preferences, quantity edits and live order events',async()=>{
+ const token=await newUser({city:'Delhi',diet:'nonveg',allergens:[],budget:1500});
+ const chat=message=>request('/api/chat',token,{message});
+ const initial=await chat('sirf veg teekha 900 ke andar moongfali nahi');
+ assert.equal(initial.action,'preview',initial.message);
+ assert.ok(initial.cart.items.every(d=>d.veg_type==='veg'&&d.spice_level>=4&&!d.allergens.includes('peanut')));
+ const doubled=await chat('do kar do');
+ assert.equal(doubled.cart.items[0].quantity,2);
+ const placed=await chat('haan');
+ assert.equal(placed.action,'placed');
+ const response=await fetch(app.url+'/api/orders/events',{headers:{Authorization:'Bearer '+token}});
+ assert.match(response.headers.get('content-type'),/event-stream/);
+ const reader=response.body.getReader();
+ const frame=new TextDecoder().decode((await reader.read()).value);
+ assert.ok(frame.includes(placed.order.id)&&frame.includes('PLACED'));
+ await reader.cancel();
+});
+test('Asking to place my order repeats a preview until explicit approval',async()=>{
+ const token=await newUser({city:'Delhi',diet:'veg',allergens:[],budget:1000});
+ const chat=message=>request('/api/chat',token,{message});
+ const first=await chat('veg meal under 500');
+ assert.equal(first.action,'preview');
+ const second=await chat('place my order');
+ assert.equal(second.action,'preview');
+ assert.notEqual(first.preview.confirmation_id,second.preview.confirmation_id);
+ assert.equal((await request('/api/orders',token)).orders.length,0);
+ assert.equal((await chat('yes')).action,'placed');
+});
+test('Simulator, expiry and catalogue isolation use the same commerce rules',async()=>{
+ const {execute,fresh}=await import('../dist/server/index.js');
+ const state=fresh(),user=profile(p);
+ const menu=execute('get_menu',{restaurant_id:safe.restaurant_id},user,state);
+ assert.equal('description' in menu.restaurant,false);
+ execute('add_to_cart',{dish_id:safe.id},user,state);
+ const expired=execute('preview_order',{},user,state);
+ state.confirmation.expires=Date.now()-1;
+ assert.throws(()=>execute('place_order',expired,user,state),/unexpired/);
+ const current=execute('preview_order',{},user,state);
+ const order=execute('place_order',{confirmation_id:current.confirmation_id,confirm_over_budget:true},user,state);
+ for(const [i,status] of ['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'].entries()){
+  order.created_at=Date.now()-i*30000;
+  assert.equal(execute('track_order',{order_id:order.id},user,state).status,status);
+ }
+ assert.throws(()=>execute('cancel_order',{order_id:order.id},user,state),/preparation/);
+});
 test('MCP handshake and required tools',async()=>{let r=await request('/mcp',u,{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26'}});assert.equal(r.result.protocolVersion,'2025-03-26');r=await request('/mcp',u,{jsonrpc:'2.0',id:2,method:'tools/list'});assert.equal(r.result.tools.length,8)});
 test('MCP denies missing bearer',async()=>assert.equal((await request('/mcp',null,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'view_cart'}})).status,401));
 test('Allergens and diet blocked',async()=>{assert.equal((await mcp(u,'add_to_cart',{dish_id:unsafe.id})).isError,true);const d=dishes.find(d=>restaurants.find(r=>r.id===d.restaurant_id).city===p.city&&d.veg_type==='nonveg');assert.equal((await mcp(u,'add_to_cart',{dish_id:d.id})).isError,true)});

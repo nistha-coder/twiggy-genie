@@ -6,13 +6,40 @@ async function createUser(env,p,id=crypto.randomUUID(),token=crypto.randomUUID()
  return {token,profile:pr,id}
 }
 async function auth(req,env){const bearer=req.headers.get('Authorization')?.match(/^Bearer (.+)$/i)?.[1];const session=authCookie(req);const uid=req.headers.get('oai-authenticated-user-id');let row;
- if(session){const r=await env.DB.prepare('SELECT user_id FROM auth_sessions WHERE token_hash=? AND expires_at>?').bind(await sha(session),Date.now()).first();if(r)row=await userById(env,r.user_id)}
+ if(session&&!bearer){const r=await env.DB.prepare('SELECT user_id FROM auth_sessions WHERE token_hash=? AND expires_at>?').bind(await sha(session),Date.now()).first();if(r)row=await userById(env,r.user_id)}
  if(!row&&bearer)row=await env.DB.prepare('SELECT users.*, accounts.email AS account_email FROM users LEFT JOIN accounts ON accounts.user_id=users.id WHERE users.token_hash=?').bind(await sha(bearer)).first();
- if(!row&&uid&&new URL(req.url).pathname==='/mcp'){const id='site:'+uid;row=await userById(env,id);if(!row){await createUser(env,{name:req.headers.get('oai-authenticated-user-full-name')||req.headers.get('oai-authenticated-user-email')?.split('@')[0]},id);row=await userById(env,id)}}
+ if(!row&&!bearer&&uid&&new URL(req.url).pathname==='/mcp'){const id='site:'+uid;row=await userById(env,id);if(!row){await createUser(env,{name:req.headers.get('oai-authenticated-user-full-name')||req.headers.get('oai-authenticated-user-email')?.split('@')[0]},id);row=await userById(env,id)}}
  return unpackRow(row)
 }
 async function save(env,u){const q=await env.DB.prepare('UPDATE users SET profile=?,state=?,revision=revision+1 WHERE id=? AND revision=?').bind(JSON.stringify(u.profile),JSON.stringify(u.state),u.id,u.revision).run();if(!q.meta.changes)fail('Cart changed in another session. Please refresh and retry.');u.revision++}
 function sse(value){const enc=new TextEncoder();return new Response(new ReadableStream({async start(c){for(const trace of value.trace||[]){c.enqueue(enc.encode('event: tool\ndata: '+JSON.stringify(trace)+'\n\n'))}const parts=value.message.match(/.{1,22}(?:\s|$)|.{1,22}/g)||[];for(const part of parts){c.enqueue(enc.encode('event: text\ndata: '+JSON.stringify(part)+'\n\n'));await new Promise(r=>setTimeout(r,12))}c.enqueue(enc.encode('event: result\ndata: '+JSON.stringify(value)+'\n\n'));c.close()}}),{headers:{'Content-Type':'text/event-stream','Cache-Control':'no-cache','X-Accel-Buffering':'no'}})}
+// Stream only the authenticated user's most recent order. Refresh for cancellations.
+function orderEvents(req,env,user){
+ const encoder=new TextEncoder();
+ let last='',timer,stopped=false;
+ const id=user.state.orders[0]?.id;
+ const stream=new ReadableStream({
+  start(controller){
+   async function tick(){
+    try{
+     const current=last?await auth(req,env):user;
+     if(stopped)return;
+     if(!id||current?.id!==user.id){controller.close();return}
+     const order=execute('track_order',{order_id:id},current.profile,current.state);
+     if(order.status!==last){
+      last=order.status;
+      controller.enqueue(encoder.encode('data: '+JSON.stringify({id,status:last})+'\n\n'));
+     }else controller.enqueue(encoder.encode(': heartbeat\n\n'));
+     if(['DELIVERED','CANCELLED'].includes(last))controller.close();
+     else timer=setTimeout(tick,5000);
+    }catch{if(!stopped)controller.close()}
+   }
+   tick()
+  },
+  cancel(){stopped=true;clearTimeout(timer)}
+ });
+ return new Response(stream,{headers:{'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Accel-Buffering':'no'}})
+}
 const rpc=(id,result)=>json({jsonrpc:'2.0',id,result});
 async function handleMcp(req,env){if(req.method==='GET')return new Response('Stateless MCP: use POST',{status:405,headers:{Allow:'POST'}});if(req.method==='DELETE')return new Response(null,{status:204});
  const b=await req.json(), id=b.id??null, m=b.method;
@@ -74,12 +101,23 @@ export default {async fetch(req,env){const url=new URL(req.url),path=url.pathnam
  if(path==='/api/health')return json({ok:true,restaurants:restaurants.length,dishes:dishes.length,transport:'MCP streamable HTTP',storage:supabaseConfigured(env)?'supabase':'local_or_d1',configured_providers:providerList(env).map(p=>p.id)});
  if(path.startsWith('/api/')){const u=await auth(req,env);if(!u)return json({error:'Sign in or start a guest session'},401);
  if(path==='/api/me')return json(userInfo(u));
- if(path==='/api/profile'&&req.method==='POST'){const b=await req.json(),old=u.profile;u.profile=profile({...old,...b,...(b.city&&b.city!==old.city?{lat:null,lng:null}:{})});for(const id of Object.keys(u.state.cart))if(!allowed(dmap.get(id),u.profile))delete u.state.cart[id];u.state.confirmation=null;u.state.chat={};await save(env,u);return json(userInfo(u))}
+
+ if(path==='/api/order-diet'&&req.method==='POST'){
+  const {diet}=await req.json();
+  if(![null,'veg','jain'].includes(diet))return json({error:'Invalid order preference.'},400);
+  u.profile.orderDiet=diet;
+  u.state.confirmation=null;
+  u.state.chat={};
+  await save(env,u);
+  return json(userInfo(u))
+ }
+ if(path==='/api/profile'&&req.method==='POST'){const b=await req.json(),old=u.profile;u.profile=profile({...old,...b,orderDiet:old.orderDiet,...(b.city&&b.city!==old.city?{lat:null,lng:null}:{})});for(const id of Object.keys(u.state.cart))if(!allowed(dmap.get(id),{...u.profile,orderDiet:null}))delete u.state.cart[id];u.state.confirmation=null;u.state.chat={};await save(env,u);return json(userInfo(u))}
+ if(path==='/api/orders/events'&&req.method==='GET')return orderEvents(req,env,u);
  if(path==='/api/orders')return json({orders:u.state.orders.map(orderStatus)});
  if(path==='/api/chat/reset'&&req.method==='POST'){if(u.state.chat?.confirmation===u.state.confirmation?.id)u.state.confirmation=null;u.state.chat={};await save(env,u);return json({ok:true})}
  if(path==='/api/chat'&&req.method==='POST'){const b=await req.json();if(typeof b.message!=='string'||!b.message.trim()||b.message.length>2000)return json({error:'Enter a message up to 2,000 characters.'},400);const interpretation=await modelHint(b.message,env);const result={...agentTurn(b.message,u.profile,u.state,interpretation.hint),provider:interpretation.provider,provider_attempts:interpretation.attempts};await save(env,u);return b.stream?sse(result):json(result)}
  const aliases={'/api/search':'search_restaurants','/api/menu':'get_menu','/api/cart/add':'add_to_cart','/api/cart':'view_cart','/api/order/preview':'preview_order','/api/order/place':'place_order','/api/order/track':'track_order','/api/order/cancel':'cancel_order'};
- const n=aliases[path];if(n){const a=req.method==='GET'?Object.fromEntries(url.searchParams):await req.json();const result=execute(n,a,u.profile,u.state);if(writes.has(n))await save(env,u);return json(result)}
+ const n=aliases[path];if(n){if(writes.has(n)&&req.method!=='POST')return json({error:'POST required'},405);const a=req.method==='GET'?Object.fromEntries(url.searchParams):await req.json();const result=execute(n,a,u.profile,u.state);if(writes.has(n))await save(env,u);return json(result)}
  return json({error:'Unknown endpoint'},404)}
  if(req.method==='GET'&&['/dashboard','/login','/signup','/logout'].includes(path)){const u=await auth(req,env),signed=!!u?.account_email;if(path==='/dashboard'&&!signed)return new Response(null,{status:302,headers:{Location:'/login','Cache-Control':'no-store'}});if((path==='/login'||path==='/signup')&&signed)return new Response(null,{status:302,headers:{Location:'/dashboard','Cache-Control':'no-store'}});if(path==='/logout'&&!signed)return new Response(null,{status:302,headers:{Location:'/','Cache-Control':'no-store'}})}
  if(req.method!=='GET'&&!['HEAD'].includes(req.method))return json({error:'Not found'},404);

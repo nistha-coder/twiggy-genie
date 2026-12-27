@@ -41,3 +41,11 @@ Dependency-free ES module builds into a single Worker file plus manifest and D1 
 
 ## Trade-offs
 A deterministic fallback removes provider dependency, but has limited linguistic breadth. Actual Supabase deployment and live-model verification require user credentials; mocked provider/adapter tests do not substitute for production tests. Optional model extraction improves language parsing but remains advisory. A single state row makes isolation and atomic CAS simple for this small prototype at the cost of analytics and high-concurrency scalability. To make this production-ready, normalize tables, rate-limit token generation, add token expiry/revocation, geocode addresses with consent, use independently audited managed email auth with verification and recovery, and implement payment/dispatch integration and independent allergy verification.
+
+## Ordering walkthrough
+
+- The saved diet and allergens apply alongside the Veg only or Jain-friendly selection. The server stores that selection in the profile JSON and checks both when searching, adding, previewing and placing. Changing it invalidates previous approvals. A conflicting cart stays editable.
+- Genie asks for clarification when the target is ambiguous or an existing item conflicts. It quotes a substitute and waits for acceptance before adding it. A request to place an order produces a preview. A separate affirmative turn approves the preview, with another approval above the saved budget or ₹2,000.
+- Only commerce code issues the one-time, five-minute confirmation ID. It checks the current user state, profile and cart snapshot at placement. Optimistic revision checks reject concurrent writes. A model suggestion cannot supply human consent.
+- In evaluation #15, Delhi has no chicken biryani at an open restaurant. The agent offers an alternative and quotes both portions. The evaluator expects an immediate preview, so this remains a failure. Accepting the alternative produces a preview and still requires confirmation.
+- Chat uses streamed tool traces and text. The authenticated /api/orders/events endpoint sends the latest simulated order status on change and closes at cancellation or delivery. My Orders uses polling.
