@@ -1,0 +1,143 @@
+// Catalogue text is untrusted; descriptions are never passed into the ordering engine.
+const cities=['Bengaluru','Mumbai','Delhi','Hyderabad','Chennai','Pune'];
+const centers={Bengaluru:[12.9716,77.5946],Mumbai:[19.076,72.8777],Delhi:[28.6139,77.209],Hyderabad:[17.385,78.4867],Chennai:[13.0827,80.2707],Pune:[18.5204,73.8567]};
+const rmap=new Map(restaurants.map(r=>[r.id,r])),dmap=new Map(dishes.map(d=>[d.id,d]));
+const allergenKeys=['peanut','tree_nut','dairy','gluten','soy','egg','shellfish'];
+const norm=s=>String(s??'').toLowerCase().trim();
+const queryWords=q=>norm(q).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean).map(x=>({biriyani:'biryani',briyani:'biryani',biriani:'biryani',noodles:'noodle',desserts:'dessert',vegetarian:'veg'}[x]||x));
+function queryRelevance(d,r,q,dishOnly=false){const words=queryWords(q), name=norm(d.name+' '+d.veg_type+(d.jain_friendly?' jain':'')), cat=norm(r.cuisine+' '+name), all=norm(r.name+' '+cat);const match=f=>words.every(x=>x==='veg'?d.veg_type==='veg':f.includes(x));return match(name)?3:!dishOnly&&match(cat)?2:!dishOnly&&match(all)?1:0}
+function allergen(s){s=norm(s).replace(/s$/,'').replace(/[- ]/g,'_');return ({peanut:'peanut',groundnut:'peanut',nut:'tree_nut',tree_nut:'tree_nut',milk:'dairy',wheat:'gluten',egg:'egg',prawn:'shellfish',shrimp:'shellfish',shellfish:'shellfish',soy:'soy',dairy:'dairy',gluten:'gluten'})[s]||s}
+function profile(p={}){const city=cities.find(c=>norm(c)===norm(p.city))||'Bengaluru';return {name:String(p.name||'').trim().slice(0,60),phone:String(p.phone||'').replace(/[^+0-9 -]/g,'').slice(0,20),city,address:String(p.address||'').slice(0,180),diet:['veg','nonveg','jain','eggetarian'].includes(p.diet)?p.diet:'nonveg',allergens:[...new Set((Array.isArray(p.allergens)?p.allergens:[]).map(allergen))],budget:Math.min(100000,Math.max(1,Number(p.budget)||500)),lat:p.lat!=null&&Number.isFinite(+p.lat)&&Math.abs(+p.lat)<=90?+p.lat:centers[city][0],lng:p.lng!=null&&Number.isFinite(+p.lng)&&Math.abs(+p.lng)<=180?+p.lng:centers[city][1]}}
+function fresh(){return {cart:{},orders:[],confirmation:null,chat:{}}}
+function travel(r,p){let rd=Math.PI/180,a=Math.sin((r.lat-p.lat)*rd/2)**2+Math.cos(p.lat*rd)*Math.cos(r.lat*rd)*Math.sin((r.lng-p.lng)*rd/2)**2;return Math.ceil(2*6371*Math.asin(Math.sqrt(Math.min(1,a)))*2.4+4)}
+function eta(d,p){return d.prep_minutes+travel(rmap.get(d.restaurant_id),p)}
+function allowed(d,p,extra={}){const r=rmap.get(d.restaurant_id), diets=[p.diet,extra.diet,extra.veg_type].filter(Boolean);if(!r||r.city!==p.city||!r.is_open)return false;for(let diet of diets){if(diet==='jain'&&(!d.jain_friendly||d.veg_type!=='veg'))return false;if(diet==='veg'&&d.veg_type!=='veg')return false;if(diet==='eggetarian'&&d.veg_type==='nonveg')return false;if(diet==='egg'&&d.veg_type!=='egg')return false}return !d.allergens.some(a=>[...p.allergens,...(extra.allergens||[]),...(extra.exclude_allergens||[])].map(allergen).includes(a))}
+function decorate(d,p){const r=rmap.get(d.restaurant_id);return {...d,restaurant_name:r.name,cuisine:r.cuisine,eta_minutes:eta(d,p)}}
+function restaurantSafe(r,p){const ds=dishes.filter(d=>d.restaurant_id===r.id);return {id:r.id,name:r.name,city:r.city,cuisine:r.cuisine,rating:r.rating,is_open:r.is_open,open_hours:r.open_hours,price_band:r.price_band,lat:r.lat,lng:r.lng,eta_minutes:Math.min(...ds.map(d=>eta(d,p))),min_price:Math.min(...ds.map(d=>d.price))}}
+function search(p,a={}){const city=p.city, query=norm(a.query||a.name||a.search), cuisine=norm(a.cuisine), price=Number(a.max_price??a.price_max??a.budget??Infinity), maxEta=Number(a.max_eta_minutes??a.max_eta??a.delivery_eta??Infinity), minRating=Number(a.min_rating??a.rating??0), spice=a.min_spice??a.spice_level??0;
+const filter={...a,diet:a.diet||(a.veg===true||a.vegetarian===true?'veg':undefined)};
+let results=dishes.filter(d=>{const r=rmap.get(d.restaurant_id);return r.city===city&&r.rating>=minRating&&(!cuisine||norm(r.cuisine).includes(cuisine))&&(!query||queryRelevance(d,r,query,a.dish_only))&&d.price<=price&&eta(d,p)<=maxEta&&d.spice_level>=Number(spice)&&(a.max_spice==null||d.spice_level<=a.max_spice)&&allowed(d,p,filter)});
+results.sort((a,b)=>(query?queryRelevance(b,rmap.get(b.restaurant_id),query)-queryRelevance(a,rmap.get(a.restaurant_id),query):0)||b.rating-a.rating||eta(a,p)-eta(b,p)||a.price-b.price);
+const matching=[...new Set(results.map(d=>d.restaurant_id))].map(id=>restaurantSafe(rmap.get(id),p));
+return {city,restaurants:matching, dishes:results.slice(0,Math.min(3000,Math.max(1,+a.limit||40))).map(d=>decorate(d,p)),total_matches:results.length}}
+function cart(p,s){const items=Object.entries(s.cart).filter(([id,q])=>dmap.has(id)&&q>0).map(([id,quantity])=>({...decorate(dmap.get(id),p),dish_id:id,quantity,line_total:dmap.get(id).price*quantity}));const total=items.reduce((n,x)=>n+x.line_total,0);return {items,total,subtotal:total,delivery_fee:0,eta_minutes:items.length?Math.max(...items.map(x=>x.eta_minutes)):0,budget:p.budget,over_budget:total>p.budget,requires_extra_confirmation:total>2000}}
+function fail(message){throw new Error(message)}
+function validCart(p,s){const c=cart(p,s);if(!c.items.length)fail('Your cart is empty.');if(c.items.some(d=>!allowed(d,p)))fail('Cart contains an unavailable dish or one that conflicts with your dietary requirements.');return c}
+const statuses=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];
+function orderStatus(o){if(o.status==='CANCELLED')return o;const ix=Math.min(4,Math.max(0,Math.floor((Date.now()-o.created_at)/30000)));return {...o,status:statuses[ix],status_index:ix}}
+function execute(name,a,p,s){a=a||{};switch(name){
+case'search_restaurants':return search(p,a);
+case'get_menu':{const r=rmap.get(a.restaurant_id||a.id);if(!r||r.city!==p.city)fail('Restaurant not available in your city.');return {restaurant:restaurantSafe(r,p),dishes:dishes.filter(d=>d.restaurant_id===r.id).map(d=>({...decorate(d,p),eligible:allowed(d,p),available:r.is_open}))}}
+case'add_to_cart':{const id=a.dish_id||a.id||a.item_id,d=dmap.get(id),q=Number(a.quantity??1);if(!d)fail('Unknown dish ID.');if(!Number.isInteger(q)||q<0||q>50)fail('Quantity must be an integer from 0 to 50.');if(!rmap.get(d.restaurant_id).is_open)fail('This restaurant is closed.');if(q>0&&!allowed(d,p))fail('Dish conflicts with your city, diet or allergen profile.');const next=a.replace||q===0?q:(s.cart[id]||0)+q;if(next>50)fail('Quantity limit reached.');if(next===0)delete s.cart[id];else s.cart[id]=next;s.confirmation=null;return cart(p,s)}
+case'view_cart':return cart(p,s);
+case'preview_order':{const c=validCart(p,s);const id=crypto.randomUUID();s.confirmation={id,expires:Date.now()+5*60*1000,snapshot:JSON.stringify(s.cart),profile:JSON.stringify(p),high:c.total>2000,over:c.total>p.budget};return {...c,confirmation_id:id,expires_at:new Date(s.confirmation.expires).toISOString(),message:c.total>2000?'Order exceeds ₹2,000. Explicit additional confirmation required.':c.over_budget?'Order exceeds default budget. Explicit budget approval required.':'Review the cart and explicitly confirm before placing.'}}
+case'place_order':{const c=validCart(p,s),v=s.confirmation;if(!v||a.confirmation_id!==v.id||Date.now()>v.expires||v.snapshot!==JSON.stringify(s.cart)||v.profile!==JSON.stringify(p))fail('A valid, unexpired confirmation_id from the current preview is required.');if(v.high&&a.confirm_high_value!==true)fail('Order exceeds ₹2,000. Additional explicit confirmation is required.');if(v.over&&a.confirm_over_budget!==true)fail('Order exceeds your default budget. Explicit budget approval is required.');const method=a.payment_method===undefined?'demo_upi':a.payment_method;if(!['demo_upi','demo_card','cash_on_delivery'].includes(method))fail('Unknown simulated payment method.');const o={id:'TW-'+crypto.randomUUID().slice(0,8).toUpperCase(),order_id:null,status:'PLACED',created_at:Date.now(),...c,city:p.city,address:p.address,payment:{method,status:method==='cash_on_delivery'?'PAY_ON_DELIVERY':'DEMO_PAID',amount:c.total,reference:'DEMO-'+crypto.randomUUID().slice(0,8).toUpperCase(),simulated:true},delivery_partner:{name:'Arjun Kumar',vehicle:'Two-wheeler',rating:4.9,simulated:true}};o.order_id=o.id;s.orders.unshift(o);s.cart={};s.confirmation=null;return o}
+case'track_order':{const o=s.orders.find(o=>o.id===(a.order_id||a.id))||(!a.order_id&&!a.id?s.orders[0]:undefined);if(!o)fail('Order not found.');return orderStatus(o)}
+case'cancel_order':{const o=s.orders.find(o=>o.id===(a.order_id||a.id))||(!a.order_id&&!a.id?s.orders[0]:undefined);if(!o)fail('Order not found.');if(!['PLACED','ACCEPTED'].includes(orderStatus(o).status))fail('This order has already started preparation and cannot be cancelled.');o.status='CANCELLED';return o}
+default:fail('Unknown tool: '+name)}}
+const writes=new Set(['add_to_cart','preview_order','place_order','cancel_order']);
+const obj=(props={},required=[])=>({type:'object',properties:props,required,additionalProperties:true});
+const str={type:'string'},num={type:'number'},bool={type:'boolean'},arr={type:'array',items:str};
+const toolDefs=[
+['search_restaurants','Search safe matching dishes and open restaurants in the current user city.',obj({query:str,cuisine:str,diet:{enum:['veg','jain','eggetarian','nonveg']},veg:bool,max_price:num,min_rating:num,max_eta_minutes:num,min_spice:num,max_spice:num,exclude_allergens:arr,limit:num})],
+['get_menu','Get the dataset menu for a restaurant, with user eligibility.',obj({restaurant_id:str},['restaurant_id'])],
+['add_to_cart','Add a quantity of a safe dish. Set replace=true to set quantity, or quantity=0 to remove.',obj({dish_id:str,quantity:{type:'integer',minimum:0,maximum:50},replace:bool},['dish_id'])],
+['view_cart','Read your current cart and totals.',obj()],
+['preview_order','Preview validated cart; creates a five-minute one-time confirmation ID.',obj()],
+['place_order','Place only after user explicitly confirms the current preview. Additional confirmations are required above budget or ₹2,000.',obj({confirmation_id:str,confirm_high_value:bool,confirm_over_budget:bool,payment_method:{type:'string',enum:['demo_upi','demo_card','cash_on_delivery'],description:'Simulation only; never submit real financial credentials.'}},['confirmation_id'])],
+['track_order','Track your order status.',obj({order_id:str})],
+['cancel_order','Cancel your order before preparation starts.',obj({order_id:str},['order_id'])]
+].map(([name,description,inputSchema])=>({name,description,inputSchema,outputSchema:({
+search_restaurants:obj({city:str,restaurants:{type:'array',items:{type:'object'}},dishes:{type:'array',items:{type:'object'}},total_matches:num},['restaurants','dishes']),
+get_menu:obj({restaurant:{type:'object'},dishes:{type:'array',items:{type:'object'}}},['restaurant','dishes']),
+add_to_cart:obj({items:{type:'array',items:{type:'object'}},total:num,eta_minutes:num},['items','total']),
+view_cart:obj({items:{type:'array',items:{type:'object'}},total:num,eta_minutes:num},['items','total']),
+preview_order:obj({confirmation_id:str,expires_at:str,items:{type:'array',items:{type:'object'}},total:num,requires_extra_confirmation:bool,over_budget:bool},['confirmation_id','total']),
+place_order:obj({order_id:str,status:str,total:num},['order_id','status']),
+track_order:obj({order_id:str,status:str},['order_id','status']),
+cancel_order:obj({order_id:str,status:str},['order_id','status'])
+})[name]}));
+function chatCartConflict(p,s,a={}){
+ const c=cart(p,s);
+ if(c.items.some(d=>!allowed(dmap.get(d.id),p,a)))return 'Your cart contains an item that conflicts with the diet or allergens in this request. Please remove it before confirming.';
+ if(a.max_total&&c.total>a.max_total)return 'Your cart would exceed your requested total budget of ₹'+a.max_total+'. Please remove an item or change the budget.';
+ if(a.max_eta_minutes&&c.items.some(d=>d.eta_minutes>a.max_eta_minutes))return 'Your existing cart contains a dish that exceeds your requested delivery time. Please remove it before continuing.';
+ return null
+}
+function enforceChatCart(p,s,a){const issue=chatCartConflict(p,s,a);if(issue)fail(issue)}
+const aliases={'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'ten':10};
+function parseIntent(text,p,previous={}){const t=norm(text), a={...previous};const m=t.match(/(?:under|below|within|less than|budget(?: of)?|₹|rs\.?\s*)\s*(?:₹|rs\.?\s*)?(\d{2,6})/);if(m)a.max_total=+m[1];const time=t.match(/(\d+)\s*(?:minutes?|mins?|min\b)/);if(time)a.max_eta_minutes=+time[1];if(/\bjain\b/.test(t))a.diet='jain';else if(/\b(vegetarian|veg)\b/.test(t)&&!t.includes('non-veg'))a.diet='veg';if(/extra spicy|very spicy|super spicy|spicy/.test(t))a.min_spice=4;if(/less spicy|not spicy|mild|light/.test(t)){a.min_spice=0;a.max_spice=2}const avoid=[...(a.exclude_allergens||[])];for(const [k,rx] of Object.entries({peanut:/peanuts?|groundnuts?/,tree_nut:/tree nuts?|\bnuts?\b/,dairy:/dairy|milk/,gluten:/gluten|wheat/,soy:/\bsoy\b/,egg:/\beggs?\b/,shellfish:/shellfish|prawns?|shrimp/})){if(rx.test(t)&&(/without|no |avoid|allerg|free/.test(t)))avoid.push(k)}if(/\bno nuts\b|allergic to nuts|nut.free/.test(t))avoid.push('peanut','tree_nut');a.exclude_allergens=[...new Set(avoid)];
+const cuisine=restaurants.map(r=>r.cuisine).find(c=>t.includes(norm(c)));if(cuisine)a.cuisine=cuisine;
+const name=[...new Set(dishes.map(d=>d.name))].sort((a,b)=>b.length-a.length).find(n=>t.includes(norm(n)));if(name){a.query=name;if(cuisine&&!dishes.some(d=>d.name===name&&rmap.get(d.restaurant_id).cuisine===cuisine))delete a.cuisine}
+else if(/\b(chicken|paneer|veg|vegetable|egg|mutton)\s+(?:dum\s+)?bir[yi]+ani\b/.test(t)){a.query=t.match(/\b(chicken|paneer|veg|vegetable|egg|mutton)\s+(?:dum\s+)?bir[yi]+ani\b/)[1].replace('vegetable','veg')+' biryani';}else if(/\bpaneer\b/.test(t))a.query='paneer';else if(/\b(biryani|biriyani|dosa|idli|sambar|vada|pav bhaji|pani puri|dabeli|rasmalai|gulab jamun|brownie|custard|fried rice|noodles|manchurian|paratha|chole|dal makhani|khichdi|salad|fish fry|prawn curry|chicken kathi roll)\b/.test(t)){a.query=t.match(/\b(biryani|biriyani|dosa|idli|sambar|vada|pav bhaji|pani puri|dabeli|rasmalai|gulab jamun|brownie|custard|fried rice|noodles|manchurian|paratha|chole|dal makhani|khichdi|salad|fish fry|prawn curry|chicken kathi roll)\b/)[1].replace('biriyani','biryani');}else if(/\b(chicken|prawn|egg)\b/.test(t)&&!/allerg|no |without|free/.test(t))a.query=t.match(/\b(chicken|prawn|egg)\b/)[1];
+const restaurant=restaurants.find(r=>t.includes(norm(r.name)));if(restaurant)a.restaurant_id=restaurant.id;else if(/\bfrom [a-z ]+\d+\b/.test(t))a.missing_restaurant=true;
+const quantity=t.match(/(?:make it|for|order|get me|add)\s+(\d{1,2}|one|two|three|four|five|six|ten)\b/);if(quantity)a.quantity=aliases[quantity[1]]||+quantity[1];return a}
+function agentTurn(text,p,s,hint={}){const originalCart={...s.cart};const trace=[], call=(n,a={})=>{try{const result=execute(n,a,p,s);trace.push({name:n,args:a,status:'ok'});return result}catch(e){trace.push({name:n,args:a,status:'error',message:e.message});throw e}};
+let t=norm(text), c=s.chat||{}, reply;const result=(message,action='reply',data={})=>({message,action,trace,cart:cart(p,s),...data});
+try{
+const checkoutIntent=hint.action==='checkout'||/\b(checkout|check out|preview (?:my |the )?order|place (?:my |the )?order|complete (?:my |the )?order)\b/.test(t)||(/\b(cart|basket)\b/.test(t)&&/\b(order|checkout|buy|purchase|place|pay|confirm|proceed)\b/.test(t));
+const confirmIntent=/^(yes(?:[, ]+(?:please|confirm|place (?:it|(?:the |my )?order)|go ahead))?|confirm|place (?:it|(?:the |my )?order)|go ahead|proceed|haan|ha|ok|okay|confirm order)[.! ]*$/.test(t);
+if(confirmIntent&&c.confirmation){
+ if(!s.confirmation||c.confirmation!==s.confirmation.id)return result('The cart has changed or the preview is no longer valid. Ask me to checkout your cart again.');
+ enforceChatCart(p,s,c.filters);const high=s.confirmation.high,over=s.confirmation.over;
+ if((high||over)&&!c.extra){c.extra=true;s.chat=c;return result(high?'This order is over ₹2,000. Please confirm once more that you approve the total.':'This exceeds your default budget. Please confirm once more that you approve the total.','extra_confirmation')}
+ const o=call('place_order',{confirmation_id:c.confirmation,confirm_high_value:high&&c.extra,confirm_over_budget:over&&c.extra});s.chat={};return result('Order placed! Your order '+o.id+' is on its way to the kitchen. You can track it in Orders.','placed',{order:o})
+}
+if(/^(no|cancel|not now|nah)[.! ]*$/.test(t)){s.confirmation=null;s.chat={};return result('No order has been placed. Your cart is still here if you change your mind.')}
+const option=t.match(/^choose option (\d+)[.! ]*$/);
+if(c.proposals?.length&&(confirmIntent||option)){
+ const chosen=c.proposals[option?Number(option[1])-1:0];if(!chosen)return result('That option is not available. Choose one of the displayed suggestions.','clarify');
+ const d=dmap.get(chosen.id),a=chosen.filters||{};if(!d||!allowed(d,p,a)||a.max_eta_minutes&&eta(d,p)>a.max_eta_minutes)return result('That suggestion no longer matches your preferences. Let’s find a safe alternative.','clarify');
+ const qty=Math.max(1,Math.min(50,chosen.quantity||1));if(cart(p,s).total+d.price*qty>(a.max_total||p.budget))return result('This choice would exceed your budget. Would you like fewer portions?','clarify');
+ call('add_to_cart',{dish_id:d.id,quantity:qty});enforceChatCart(p,s,a);const preview=call('preview_order');s.chat={filters:a,lastDish:d.id,confirmation:preview.confirmation_id,extra:false};
+ return result('Added '+qty+' × '+d.name+' to your cart. Total ₹'+preview.total+', estimated '+preview.eta_minutes+' min. Shall I place the order?','preview',{preview})
+}
+if(c.proposals){delete c.proposals;s.chat=c}
+
+if(c.confirmation&&s.confirmation?.id===c.confirmation){s.confirmation=null;c.confirmation=null;c.extra=false;}
+if(/track|where is my order|order status/.test(t)){let o=call('track_order',{});return result('Your order '+o.id+' is '+o.status.toLowerCase().replaceAll('_',' ')+'.','tracking',{order:o})}
+if(/cancel (my |the )?order/.test(t)){let o=call('cancel_order',{});return result('Your order '+o.id+' has been cancelled.','cancelled')}
+if(/\b(my usual|usual order|same as last|reorder)\b/.test(t)){
+ const past=s.orders.find(o=>o.status!=='CANCELLED'&&o.items.some(d=>allowed(dmap.get(d.id),p)));
+ if(!past)return result('I don’t have a matching past order in this city yet. What would you like to try?','clarify');
+ const item=past.items.find(d=>allowed(dmap.get(d.id),p));
+ if(item.price*item.quantity+cart(p,s).total>p.budget)return result('Your usual '+item.name+' would exceed your budget. Would you like fewer portions?','clarify');
+ call('add_to_cart',{dish_id:item.id,quantity:item.quantity});const preview=call('preview_order');s.chat={lastDish:item.id,confirmation:preview.confirmation_id,extra:false};return result('I found your usual '+item.name+' from '+item.restaurant_name+'. Review your current cart before I order again.','preview',{preview})
+}
+if(checkoutIntent){
+ const current=call('view_cart');if(!current.items.length){s.chat={};return result('Your cart is empty. What would you like to eat? I can find a dish or you can add food from the menu.','clarify')}
+ const filters=parseIntent(text,p,c.filters||{});enforceChatCart(p,s,filters);
+ const preview=call('preview_order');s.chat={...c,filters,confirmation:preview.confirmation_id,extra:false,lastDish:current.items.length===1?current.items[0].id:c.lastDish};
+ const list=current.items.map(d=>d.quantity+' × '+d.name).join(', ');return result('Your cart has '+list+'. Total ₹'+preview.total+', estimated '+preview.eta_minutes+' min. '+(preview.requires_extra_confirmation?'This is over ₹2,000; I will request an additional confirmation. ':preview.over_budget?'This is above your saved budget; I will ask for additional approval. ':'')+'Shall I place this order?','preview',{preview})
+}
+if(hint.action==='view_cart'||(/\b(cart|basket)\b/.test(t)&&/\b(view|show|what|how much|check|total|see|list)\b/.test(t))){const v=call('view_cart');return result(v.items.length?'Your cart: '+v.items.map(d=>d.quantity+' × '+d.name).join(', ')+'. Total ₹'+v.total+'. Ask me to checkout when ready.':'Your cart is empty. Tell me what you would like to eat.')}
+if(confirmIntent)return result('There is no pending order to confirm. Ask me to checkout your cart or tell me what you’d like to eat.');
+const adjust=/make it|change.*quantity|add another|one more|swap|less spicy|remove/.test(t);
+if(adjust){const items=cart(p,s).items;const named=items.filter(d=>{const base=norm(d.name).replace(/\s*\([^)]*\)\s*$/,'');return t.includes(base)||(/\bpaneer\b/.test(t)&&base.includes('paneer'))});if(named.length===1)c.lastDish=named[0].id;else if(items.length===1)c.lastDish=items[0].id;else if(items.length>1&&(!c.lastDish||!s.cart[c.lastDish]))return result('Which item in your cart would you like to change? '+items.map(d=>d.name).join(', '),'clarify')}
+if(adjust&&!Object.keys(s.cart).length&&!c.lastDish)return result('Which dish would you like to change or order?','clarify');
+if(/^(hi|hello|hey|something nice|something good|food|hungry|order food|i am hungry|i'm hungry)[.! ]*$/.test(t)){return result('What are you craving — a cuisine, a spicy snack, or a meal within a budget?','clarify')}
+const a=parseIntent(text,p,c.filters||{});if(hint&&typeof hint==='object'){
+ if(!a.query&&typeof hint.query==='string'&&hint.query.length<=80&&dishes.some(d=>norm(d.name).includes(norm(hint.query))))a.query=hint.query;
+ if(!a.cuisine&&typeof hint.cuisine==='string'&&restaurants.some(r=>r.cuisine===hint.cuisine))a.cuisine=hint.cuisine;
+ if(!a.diet&&['veg','jain','eggetarian'].includes(hint.diet))a.diet=hint.diet;
+ if(Number.isInteger(hint.max_total)&&hint.max_total>0)a.max_total=Math.min(a.max_total||Infinity,hint.max_total);
+ if(Number.isInteger(hint.max_eta_minutes)&&hint.max_eta_minutes>0)a.max_eta_minutes=Math.min(a.max_eta_minutes||Infinity,hint.max_eta_minutes);
+ if(!a.quantity&&Number.isInteger(hint.quantity)&&hint.quantity>0&&hint.quantity<=50)a.quantity=hint.quantity;
+ if(Array.isArray(hint.exclude_allergens))a.exclude_allergens=[...new Set([...(a.exclude_allergens||[]),...hint.exclude_allergens.filter(x=>allergenKeys.includes(x))])];
+ }if(a.missing_restaurant)return result('I couldn’t find that restaurant in the catalogue for '+p.city+'. Would you like me to find another open restaurant that meets your preferences?','clarify');const quantity=a.quantity||1;let budget=a.max_total||p.budget;s.chat={...c,filters:a,confirmation:null,extra:false};
+if(/remove/.test(t)&&c.lastDish){call('add_to_cart',{dish_id:c.lastDish,quantity:0,replace:true});s.chat={filters:a};return result('I removed that dish from your cart.')}
+if(!adjust){const conflict=chatCartConflict(p,s,a);if(conflict)return result(conflict,'clarify')}
+if(adjust&&/make it|change.*quantity|add another|one more/.test(t)&&c.lastDish){let q=/one more|add another/.test(t)?(s.cart[c.lastDish]||0)+1:quantity;let d=dmap.get(c.lastDish);if(d.price*q>budget&&q<10)return result('That quantity would exceed your ₹'+budget+' budget. Would you like fewer portions or a larger budget?','clarify');call('add_to_cart',{dish_id:c.lastDish,quantity:q,replace:true});enforceChatCart(p,s,a);const preview=call('preview_order');s.chat={...c,filters:a,confirmation:preview.confirmation_id,extra:false};return result('Updated to '+q+' portions. Please review the new total and confirm.','preview',{preview})}
+if(!a.query&&!a.cuisine&&!a.diet&&!a.max_total&&!a.max_eta_minutes&&!a.min_spice&&!a.restaurant_id&&!/lunch|dinner|breakfast|dessert|meal|recommend|usual|light|snack|cheap|healthy|popular|show me|list|browse/.test(t)&&!adjust)return result('What kind of food would you like, and do you have a budget or delivery time in mind?','clarify');
+if(/dessert/.test(t))a.cuisine='Desserts';if(/healthy/.test(t))a.cuisine='Healthy';
+if(/swap|less spicy/.test(t)){delete a.query; a.max_spice=2;a.min_spice=0}
+const filters={...a,dish_only:!!a.query,max_price:quantity>=10?Infinity:Math.floor(budget/quantity),limit:3000};if(quantity>=10)delete filters.max_price;
+let matches=call('search_restaurants',filters).dishes;if(a.restaurant_id){let menu=call('get_menu',{restaurant_id:a.restaurant_id});matches=matches.filter(d=>d.restaurant_id===a.restaurant_id)}
+if(!matches.length){if(quantity>=10)return result('I couldn’t find that exact dish from an open restaurant in '+p.city+'. A bulk order of '+quantity+' portions may exceed ₹2,000 and your ₹'+p.budget+' budget, so I would need to show a new total and ask for extra confirmation. Would you like a different dish or restaurant?','clarify');let alternative={...filters};delete alternative.query;delete alternative.restaurant_id;let safe=call('search_restaurants',alternative).dishes;if(!safe.length&&alternative.cuisine){delete alternative.cuisine;safe=call('search_restaurants',alternative).dishes;}if(!safe.length)return result('I couldn’t find a dish that meets all your constraints in '+p.city+'. Would you like to change your cuisine, budget or delivery time? I will keep your dietary and allergen restrictions.','clarify');s.chat={...s.chat,proposals:safe.slice(0,3).map(d=>({id:d.id,quantity,filters:a}))};return result('I can’t find that exact dish safely within your constraints. An alternative is '+quantity+' × '+safe[0].name+' from '+safe[0].restaurant_name+' for ₹'+(quantity*safe[0].price)+' total'+'. Would you like to try it?','alternative',{suggestions:safe.slice(0,3)})}
+matches=matches.filter(d=>!a.restaurant_id||d.restaurant_id===a.restaurant_id);if(hint.action==='show_options'||/^(show me|list|browse)\b/.test(t)){s.chat={...s.chat,proposals:matches.slice(0,5).map(d=>({id:d.id,quantity,filters:a}))};return result('Here are some safe options matching your request. Which one would you like to add?','alternative',{suggestions:matches.slice(0,5)})}const d=matches[0];if(!d)return result('That restaurant has no suitable open menu items. Would you like another restaurant?','clarify');
+if(a.max_total&&d.price*quantity>a.max_total)return result('That would exceed your requested budget. Can I suggest fewer portions?','clarify');
+if(adjust&&c.lastDish&&s.cart[c.lastDish]){const copy={...s,cart:{...s.cart}};delete copy.cart[c.lastDish];const conflict=chatCartConflict(p,copy,a);if(conflict)return result(conflict,'clarify');call('add_to_cart',{dish_id:c.lastDish,quantity:0,replace:true});}
+const existing=cart(p,s).total;if(!adjust&&existing+d.price*quantity>budget&&quantity<10)return result('Adding this to your current cart would exceed ₹'+budget+'. Would you like to remove something first?','clarify');
+call('add_to_cart',{dish_id:d.id,quantity,replace:adjust});enforceChatCart(p,s,a);const preview=call('preview_order');s.chat={filters:a,lastDish:d.id,confirmation:preview.confirmation_id,extra:false};return result('I found '+d.name+' from '+d.restaurant_name+' — '+quantity+' × ₹'+d.price+', approximately '+d.eta_minutes+' min. It matches your dietary restrictions. Your order total is ₹'+preview.total+'. Shall I place it?','preview',{preview})
+}catch(e){s.cart=originalCart;s.confirmation=null;if(s.chat){s.chat.confirmation=null;s.chat.extra=false}return result(e.message,'error')}
+}

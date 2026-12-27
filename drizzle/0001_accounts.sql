@@ -1,0 +1,1 @@
+CREATE TABLE accounts (email TEXT PRIMARY KEY, user_id TEXT NOT NULL UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, password_scheme TEXT NOT NULL, created_at INTEGER NOT NULL, FOREIGN KEY(user_id) REFERENCES users(id));

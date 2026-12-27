@@ -1,0 +1,6 @@
+dist/
+.env
+.env.local
+.wrangler/
+node_modules/
+twiggy-local.sqlite*
