@@ -41,3 +41,13 @@
 .voice-tools{display:flex;gap:10px;padding:8px 14px;flex-wrap:wrap}
 .voice-tools button{color:#963716;background:#fff3ea;border:1px solid #f5c8ad;border-radius:20px;padding:7px 14px;font-weight:600;font-size:14px}
 .voice-tools button:hover{background:#ffdfcb}
+
+.group-panel{background:#fff6ed;border:1px solid #efd9c8;border-radius:14px;padding:14px;margin:16px 0}
+.group-panel input,.guest-group input{background:white;width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font-size:16px}
+.group-panel button{margin:8px 10px 0 0}
+.guest-group{max-width:780px;margin:36px auto;padding:0 20px}
+.guest-group h1{margin-top:24px}
+.guest-group article{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 0;border-bottom:1px solid var(--line)}
+.guest-group p{margin:6px 0}
+.guest-group article button{flex-shrink:0}
+#sharedItems:not(:empty){margin:20px 0;padding:20px;border-radius:16px;background:#edf7f0}

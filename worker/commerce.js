@@ -21,7 +21,7 @@ let results=dishes.filter(d=>{const r=rmap.get(d.restaurant_id);return r.city===
 results.sort((a,b)=>(query?queryRelevance(b,rmap.get(b.restaurant_id),query)-queryRelevance(a,rmap.get(a.restaurant_id),query):0)||b.rating-a.rating||eta(a,p)-eta(b,p)||a.price-b.price);
 const matching=[...new Set(results.map(d=>d.restaurant_id))].map(id=>restaurantSafe(rmap.get(id),p));
 return {city,restaurants:matching, dishes:results.slice(0,Math.min(3000,Math.max(1,+a.limit||40))).map(d=>decorate(d,p)),total_matches:results.length}}
-function cart(p,s){const items=Object.entries(s.cart).filter(([id,q])=>dmap.has(id)&&q>0).map(([id,quantity])=>({...decorate(dmap.get(id),p),dish_id:id,quantity,line_total:dmap.get(id).price*quantity}));const total=items.reduce((n,x)=>n+x.line_total,0);return {chat_limit:s.chat?.filters?.max_total??null,conflicts:items.filter(d=>!allowed(d,p)).map(d=>d.name),items,total,subtotal:total,delivery_fee:0,eta_minutes:items.length?Math.max(...items.map(x=>x.eta_minutes)):0,budget:p.budget,over_budget:total>p.budget,requires_extra_confirmation:total>2000}}
+function cart(p,s){const items=Object.entries(s.cart).filter(([id,q])=>dmap.has(id)&&q>0).map(([id,quantity])=>({...decorate(dmap.get(id),p),dish_id:id,quantity,line_total:dmap.get(id).price*quantity}));const total=items.reduce((n,x)=>n+x.line_total,0);return {group_until:s.group?.until>Date.now()?s.group.until:null,chat_limit:s.chat?.filters?.max_total??null,conflicts:items.filter(d=>!allowed(d,p)).map(d=>d.name),items,total,subtotal:total,delivery_fee:0,eta_minutes:items.length?Math.max(...items.map(x=>x.eta_minutes)):0,budget:p.budget,over_budget:total>p.budget,requires_extra_confirmation:total>2000}}
 function fail(message){throw new Error(message)}
 function validCart(p,s){const c=cart(p,s);if(!c.items.length)fail('Your cart is empty.');if(c.items.some(d=>!allowed(d,p)))fail('Cart contains an unavailable dish or one that conflicts with your dietary requirements.');return c}
 const statuses=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];
@@ -32,7 +32,7 @@ case'get_menu':{const r=rmap.get(a.restaurant_id||a.id);if(!r||r.city!==p.city)f
 case'add_to_cart':{const id=a.dish_id||a.id||a.item_id,d=dmap.get(id),q=Number(a.quantity??1);if(!d)fail('Unknown dish ID.');if(!Number.isInteger(q)||q<0||q>50)fail('Quantity must be an integer from 0 to 50.');if(!rmap.get(d.restaurant_id).is_open)fail('This restaurant is closed.');if(q>0&&!allowed(d,p))fail('Dish conflicts with your city, diet or allergen profile.');const next=a.replace||q===0?q:(s.cart[id]||0)+q;if(next>50)fail('Quantity limit reached.');if(next===0)delete s.cart[id];else s.cart[id]=next;s.confirmation=null;return cart(p,s)}
 case'view_cart':return cart(p,s);
 case'preview_order':{const c=validCart(p,s);const id=crypto.randomUUID();s.confirmation={id,expires:Date.now()+5*60*1000,snapshot:JSON.stringify(s.cart),profile:JSON.stringify(p),high:c.total>2000,over:c.total>p.budget};return {...c,confirmation_id:id,expires_at:new Date(s.confirmation.expires).toISOString(),message:c.total>2000?'Order exceeds ₹2,000. Explicit additional confirmation required.':c.over_budget?'Order exceeds default budget. Explicit budget approval required.':'Review the cart and explicitly confirm before placing.'}}
-case'place_order':{const c=validCart(p,s),v=s.confirmation;if(!v||a.confirmation_id!==v.id||Date.now()>v.expires||v.snapshot!==JSON.stringify(s.cart)||v.profile!==JSON.stringify(p))fail('A valid, unexpired confirmation_id from the current preview is required.');if(v.high&&a.confirm_high_value!==true)fail('Order exceeds ₹2,000. Additional explicit confirmation is required.');if(v.over&&a.confirm_over_budget!==true)fail('Order exceeds your default budget. Explicit budget approval is required.');const method=a.payment_method===undefined?'demo_upi':a.payment_method;if(!['demo_upi','demo_card','cash_on_delivery'].includes(method))fail('Unknown simulated payment method.');const o={id:'TW-'+crypto.randomUUID().slice(0,8).toUpperCase(),order_id:null,status:'PLACED',created_at:Date.now(),...c,city:p.city,address:p.address,payment:{method,status:method==='cash_on_delivery'?'PAY_ON_DELIVERY':'DEMO_PAID',amount:c.total,reference:'DEMO-'+crypto.randomUUID().slice(0,8).toUpperCase(),simulated:true},delivery_partner:{name:'Arjun Kumar',vehicle:'Two-wheeler',rating:4.9,simulated:true}};o.order_id=o.id;s.orders.unshift(o);s.cart={};s.confirmation=null;return o}
+case'place_order':{const c=validCart(p,s),v=s.confirmation;if(!v||a.confirmation_id!==v.id||Date.now()>v.expires||v.snapshot!==JSON.stringify(s.cart)||v.profile!==JSON.stringify(p))fail('A valid, unexpired confirmation_id from the current preview is required.');if(v.high&&a.confirm_high_value!==true)fail('Order exceeds ₹2,000. Additional explicit confirmation is required.');if(v.over&&a.confirm_over_budget!==true)fail('Order exceeds your default budget. Explicit budget approval is required.');const method=a.payment_method===undefined?'demo_upi':a.payment_method;if(!['demo_upi','demo_card','cash_on_delivery'].includes(method))fail('Unknown simulated payment method.');const o={id:'TW-'+crypto.randomUUID().slice(0,8).toUpperCase(),order_id:null,status:'PLACED',created_at:Date.now(),...c,city:p.city,address:p.address,payment:{method,status:method==='cash_on_delivery'?'PAY_ON_DELIVERY':'DEMO_PAID',amount:c.total,reference:'DEMO-'+crypto.randomUUID().slice(0,8).toUpperCase(),simulated:true},delivery_partner:{name:'Arjun Kumar',vehicle:'Two-wheeler',rating:4.9,simulated:true}};o.order_id=o.id;s.orders.unshift(o);delete s.group;s.cart={};s.confirmation=null;return o}
 case'track_order':{const o=s.orders.find(o=>o.id===(a.order_id||a.id))||(!a.order_id&&!a.id?s.orders[0]:undefined);if(!o)fail('Order not found.');return orderStatus(o)}
 case'cancel_order':{const o=s.orders.find(o=>o.id===(a.order_id||a.id))||(!a.order_id&&!a.id?s.orders[0]:undefined);if(!o)fail('Order not found.');if(!['PLACED','ACCEPTED'].includes(orderStatus(o).status))fail('This order has already started preparation and cannot be cancelled.');o.status='CANCELLED';return o}
 default:fail('Unknown tool: '+name)}}
@@ -106,7 +106,9 @@ function agentTurn(text,p,s,hint={}){
  const raw=norm(text);
  const hinglish=/[\u0900-\u097f]|\b(haan|han|nahi|nahin|mujhe|sakte|jismein|kuchh|achcha|mera|meri|mere|main apna|kuch|bhi|hai|hain|karo|kar do|chahiye|chahie|chawal|batao|dikhao|sirf|teekha|tikha|shakahari|kam|ke andar|rupaye|moongfali|khana|khau|khaun|abhi|yaar|bhai|mat|bina|wala|wali|kaise|kya|kitna|rakhna|karna|karungi|karunga|laga do|de do)\b/.test(raw);
  const timeBased=/\b(based on (?:the )?time|time of day|this time|right now|abhi|iss? time|according to (?:the )?time)\b/.test(raw)&&/suggest|recommend|eat|food|khau|khaun|batao|khaana|khana/.test(raw);
- const meal=timeBased?localMeal():null;
+ const weatherRequest=/\b(weather|mausam)\b/.test(raw)&&/suggest|recommend|eat|food|khau|khaun|batao|khana|meal/.test(raw);
+ const decideForMe=/\b(?:u suggest|you suggest|you decide|surprise me|nothing in mind|tum batao|aap batao)\b/.test(raw);
+ const meal=(timeBased||weatherRequest||decideForMe)?localMeal():null;
  const pending=s.chat?.budgetPrompt;
  const current=cart(p,s),limit=s.chat?.filters?.max_total??p.budget;
  const explain=(message,action='reply')=>({message,action,cart:current,trace:[{name:'view_cart',args:{},status:'ok'}]});
@@ -158,6 +160,13 @@ function agentTurn(text,p,s,hint={}){
   if(s.chat){delete s.chat.budgetPrompt;delete s.chat.resumeSearch}
   if(hinglish)result.message=hinglishReply(result,meal);
   else if(meal&&result.suggestions?.length)result.message='For '+meal+' in '+p.city+', I suggest '+result.suggestions[0].name+' for ₹'+result.suggestions[0].price+'. Which option would you like?';
+ }
+ if(weatherRequest&&result.suggestions?.length){
+  const w=hint?.weather;
+  const first=result.suggestions[0];
+  const intro=w?(w.rain?'Rain in ':'')+p.city+' · '+w.temp+'°C (Open-Meteo). ':
+   (hinglish?'Live mausam nahi mila. ':'Live weather unavailable. ');
+  result.message=intro+(hinglish?meal+' ke liye '+first.name+' ₹'+first.price+' mein try karoge?':'For '+meal+', I suggest '+first.name+' for ₹'+first.price+'. Which option would you like?')
  }
  return result
 }
@@ -309,7 +318,8 @@ if(remaining<=0&&!adjust&&quantity<10){
 }
 const filters={...a,dish_only:!!a.query,max_price:quantity>=10&&!a.max_total?Infinity:Math.floor(remaining/quantity),limit:3000};
 let matches=call('search_restaurants',filters).dishes;
-const mealStyle=/breakfast/.test(t)?/idli|dosa|upma|vada|paratha/i:/snacks?/.test(t)?/chaat|puri|pav|dabeli|roll|vada/i:/lunch|dinner/.test(t)?/rice|thali|khichdi|biryani|dal|paneer/i:null;
+const weatherStyle=hint.weather?(hint.weather.rain||hint.weather.temp<21?/sambar|dal |khichdi|bhaji|paratha|manchurian|vada/i:hint.weather.temp>=30?/salad|chaat|custard|lemon rice|rasmalai/i:null):null;
+const mealStyle=weatherStyle||(/breakfast/.test(t)?/idli|dosa|upma|vada|paratha/i:/snacks?/.test(t)?/chaat|puri|pav|dabeli|roll|vada/i:/lunch|dinner/.test(t)?/rice|thali|khichdi|biryani|dal|paneer/i:null);
 if(mealStyle)matches.sort((x,y)=>Number(mealStyle.test(y.name))-Number(mealStyle.test(x.name)));
 if(a.restaurant_id){let menu=call('get_menu',{restaurant_id:a.restaurant_id});matches=matches.filter(d=>d.restaurant_id===a.restaurant_id)}
 if(!matches.length&&a.query==='rice')return result('I couldn’t find a matching rice dish in '+p.city+' within the remaining ₹'+remaining+'. Would you like to change the budget or try another dish?','clarify');

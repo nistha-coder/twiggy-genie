@@ -302,6 +302,58 @@ test('The served HTML versions the dashboard script and stylesheet',async()=>{
   assert.equal(await response.text(),readFileSync(new URL('../client/'+file,import.meta.url),'utf8'));
  }
 });
+test('Group guests can add eligible dishes but cannot see the host profile or reuse closed links',async()=>{
+ const host=await newUser({...p,address:'Private host address',budget:5000});
+ const manage=action=>request('/api/group',host,{action});
+ const visit=(invite,dish_id)=>request('/api/group/visit',null,{invite,dish_id});
+ const {invite}=await manage('start');
+ const menu=await visit(invite);
+ assert.equal(menu.status,200);
+ assert.ok(menu.menu.length&&menu.menu.every(d=>d.veg_type==='veg'&&!d.allergens.includes('peanut')));
+ assert.ok(!JSON.stringify(menu).includes('Private host address'));
+ assert.equal((await visit(invite,unsafe.id)).status,400);
+ assert.equal((await visit(invite,safe.id)).items[0].quantity,1);
+ const previous=await request('/api/order/preview',host,{});
+ await visit(invite,safe.id);
+ assert.equal((await request('/api/order/place',host,{confirmation_id:previous.confirmation_id})).status,400);
+ assert.equal((await request('/api/cart',host)).items[0].quantity,2);
+ await manage('stop');
+ assert.equal((await visit(invite)).status,410);
+ const expiring=await manage('start');
+ const now=Date.now;
+ try{Date.now=()=>now()+7201000;assert.equal((await visit(expiring.invite)).status,410)}finally{Date.now=now}
+ const next=await manage('start');
+ const preview=await request('/api/order/preview',host,{});
+ const placed=await request('/api/order/place',host,{confirmation_id:preview.confirmation_id});
+ assert.equal(placed.order_id,placed.id);assert.ok(placed.id);
+ assert.equal((await visit(next.invite,safe.id)).status,410);
+});
+test('Weather suggestions and open-ended requests return choices without adding dishes',async()=>{
+ const {agentTurn,fresh}=await import('../dist/server/index.js');
+ const user=profile({city:'Pune',diet:'veg',allergens:['peanut']});
+ const state=fresh();
+ const ask='suggest me something based on weather';
+ const rainy=agentTurn(ask,user,state,{weather:{rain:true,temp:22}});
+ assert.match(rainy.message,/Rain in Pune/);
+ assert.ok(rainy.suggestions.every(d=>allowed(d,user)));
+ assert.match(agentTurn(ask,user,state).message,/weather unavailable/);
+ const other=agentTurn('no nothing in mind u suggest',user,state);
+ assert.equal(other.action,'alternative');assert.ok(other.suggestions.length);
+ assert.equal(other.cart.total,0);
+});
+test('Genie shows the order success popup only after placement',async()=>{
+ const source=readFileSync(new URL('../client/app.js',import.meta.url),'utf8');
+ const send=source.split('\n').find(line=>line.startsWith('async function sendChat'));
+ const shown=[];
+ let action='preview';
+ const sendChat=vm.runInNewContext(send+';sendChat',{
+  busy:false,changingDiet:false,token:'',messages:[],renderLog(){},updateCart(){},TextDecoder,
+  drawerType:'genie',location:{hash:''},showOrderSuccess:o=>shown.push(o),
+  fetch:async()=>new Response('event: result\ndata: '+JSON.stringify({action,message:'ok',order:{id:'demo'}})+'\n\n')
+ });
+ await sendChat('order');assert.equal(shown.length,0);
+ action='placed';await sendChat('yes');assert.equal(shown[0].id,'demo');
+});
 test('MCP handshake and required tools',async()=>{let r=await request('/mcp',u,{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26'}});assert.equal(r.result.protocolVersion,'2025-03-26');r=await request('/mcp',u,{jsonrpc:'2.0',id:2,method:'tools/list'});assert.equal(r.result.tools.length,8)});
 test('MCP denies missing bearer',async()=>assert.equal((await request('/mcp',null,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'view_cart'}})).status,401));
 test('Allergens and diet blocked',async()=>{assert.equal((await mcp(u,'add_to_cart',{dish_id:unsafe.id})).isError,true);const d=dishes.find(d=>restaurants.find(r=>r.id===d.restaurant_id).city===p.city&&d.veg_type==='nonveg');assert.equal((await mcp(u,'add_to_cart',{dish_id:d.id})).isError,true)});

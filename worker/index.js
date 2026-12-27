@@ -88,11 +88,48 @@ async function modelHint(message,env,fetcher=fetch){
  }
  return {hint:{},provider:'local',attempts}
 }
+async function cityWeather(city){
+ const [latitude,longitude]=centers[city];
+ try{
+  const response=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+latitude+'&longitude='+longitude+'&current=temperature_2m,precipitation',{signal:AbortSignal.timeout(3500)});
+  if(!response.ok)return null;
+  const {current}=await response.json();
+  if(Number.isFinite(current?.temperature_2m))return {temp:Math.round(current.temperature_2m),rain:current.precipitation>0}
+ }catch{}
+ return null
+}
+
+// Invite holders get a restricted menu and aggregate cart only. Host identity and
+// eligibility are resolved on each request, including when a link is revoked.
+async function groupVisit(req,env){
+ const {invite,dish_id}=await req.json();
+ if(typeof invite!=='string'||invite.length>220)return json({error:'Invalid group link.'},400);
+ const [id,secret]=invite.split('~');
+ const u=secret&&unpackRow(await userById(env,id));
+ const group=u?.state.group;
+ if(!group||group.until<=Date.now()||group.city!==u.profile.city||group.digest!==await sha(invite))
+  return json({error:'This group link is closed or expired.'},410);
+ const p=u.profile,s=u.state;
+ const eligible=d=>allowed(d,p,s.chat?.filters||{});
+ if(dish_id!==undefined){
+  const d=dmap.get(dish_id);
+  if(!d||!eligible(d))return json({error:'This dish is unavailable for this group.'},400);
+  if(group.added>=50)return json({error:'Group addition limit reached.'},400);
+  execute('add_to_cart',{dish_id,quantity:1},p,s);
+  s.chat={filters:s.chat?.filters};group.added++;
+  await save(env,u)
+ }
+ const current=cart(p,s);
+ return json({city:p.city,until:group.until,total:current.total,
+  items:current.items.map(({name,quantity,line_total})=>({name,quantity,line_total})),
+  menu:dishes.filter(eligible).map(({id,name,price,restaurant_id,veg_type,allergens})=>({id,name,price,restaurant:rmap.get(restaurant_id).name,veg_type,allergens}))})
+}
 export default {async fetch(req,env){const url=new URL(req.url),path=url.pathname;try{
  if(supabaseConfigured(env))env={...env,DB:supabaseDB(env)};
  if(path==='/style.css')return new Response(CSS,{headers:{'Content-Type':'text/css; charset=utf-8','Cache-Control':'no-cache'}});
  if(path==='/app.js')return new Response(JS,{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'}});
  if(path.startsWith('/assets/')){const f=path.split('/').pop();if(assets[f])return new Response(Uint8Array.from(atob(assets[f]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}});return new Response(null,{status:404})}
+ if(path==='/api/group/visit'&&req.method==='POST')return await groupVisit(req,env);
  if(path==='/mcp')return await handleMcp(req,env);
  if(path.startsWith('/api/auth/'))return await accountAuth(req,env,path);
  if(path==='/api/eval/token'&&req.method==='POST'){const b=await req.json();if(!cities.includes(b.city)||!['veg','nonveg','jain','eggetarian'].includes(b.diet)||!Array.isArray(b.allergens))return json({error:'Invalid profile'},400);const r=await createUser(env,b);return json({token:r.token})}
@@ -100,6 +137,18 @@ export default {async fetch(req,env){const url=new URL(req.url),path=url.pathnam
  if(path==='/api/catalog'){let u=await auth(req,env);let city=cities.find(c=>c===url.searchParams.get('city'))||u?.profile.city||'Bengaluru';let p=u&&u.profile.city===city?u.profile:profile({city});return json({cities,restaurants:restaurants.filter(r=>r.city===city).map(r=>restaurantSafe(r,p)),dishes:dishes.filter(d=>rmap.get(d.restaurant_id).city===city).map(d=>({...decorate(d,p),eligible:allowed(d,p),available:rmap.get(d.restaurant_id).is_open})),profile:p})}
  if(path==='/api/health')return json({ok:true,restaurants:restaurants.length,dishes:dishes.length,transport:'MCP streamable HTTP',storage:supabaseConfigured(env)?'supabase':'local_or_d1',configured_providers:providerList(env).map(p=>p.id)});
  if(path.startsWith('/api/')){const u=await auth(req,env);if(!u)return json({error:'Sign in or start a guest session'},401);
+ if(path==='/api/group'&&req.method==='POST'){
+  const {action}=await req.json();
+  if(!['start','stop'].includes(action))return json({error:'Unknown group action.'},400);
+  let invite=null;
+  if(action==='start'){
+   invite=u.id+'~'+crypto.randomUUID()+crypto.randomUUID();
+   u.state.group={digest:await sha(invite),until:Date.now()+7200000,city:u.profile.city,added:0}
+  }else delete u.state.group;
+  u.state.confirmation=null;u.state.chat={filters:u.state.chat?.filters};
+  await save(env,u);
+  return json({invite,cart:cart(u.profile,u.state)})
+ }
  if(path==='/api/me')return json(userInfo(u));
 
  if(path==='/api/order-diet'&&req.method==='POST'){
@@ -116,11 +165,12 @@ export default {async fetch(req,env){const url=new URL(req.url),path=url.pathnam
  const cityOnly=Object.keys(b).length===1&&typeof b.city==='string';
  if(('address' in b||u.account_email&&!cityOnly)&&(typeof address!=='string'||!address.trim()||address.trim().length>180))
   return json({error:'Enter a delivery address of up to 180 characters before saving.'},400);
- u.profile=profile({...old,...b,orderDiet:old.orderDiet,...(b.city&&b.city!==old.city?{lat:null,lng:null}:{})});for(const id of Object.keys(u.state.cart))if(!allowed(dmap.get(id),{...u.profile,orderDiet:null}))delete u.state.cart[id];u.state.confirmation=null;u.state.chat={};await save(env,u);return json(userInfo(u))}
+ u.profile=profile({...old,...b,orderDiet:old.orderDiet,...(b.city&&b.city!==old.city?{lat:null,lng:null}:{})});if(old.city!==u.profile.city)delete u.state.group;for(const id of Object.keys(u.state.cart))if(!allowed(dmap.get(id),{...u.profile,orderDiet:null}))delete u.state.cart[id];u.state.confirmation=null;u.state.chat={};await save(env,u);return json(userInfo(u))}
  if(path==='/api/orders/events'&&req.method==='GET')return u.state.orders.length?orderEvents(req,env,u):new Response(null,{status:204});
  if(path==='/api/orders')return json({orders:u.state.orders.map(orderStatus),storage:supabaseConfigured(env)?'supabase':'d1_or_sqlite'});
  if(path==='/api/chat/reset'&&req.method==='POST'){if(u.state.chat?.confirmation===u.state.confirmation?.id)u.state.confirmation=null;u.state.chat={};await save(env,u);return json({ok:true,cart:cart(u.profile,u.state)})}
- if(path==='/api/chat'&&req.method==='POST'){const b=await req.json();if(typeof b.message!=='string'||!b.message.trim()||b.message.length>2000)return json({error:'Enter a message up to 2,000 characters.'},400);const interpretation=asksForCartPreview(b.message)?{hint:{},provider:'local',attempts:[]}:await modelHint(b.message,env);const result={...agentTurn(b.message,u.profile,u.state,interpretation.hint),provider:interpretation.provider,provider_attempts:interpretation.attempts};await save(env,u);return b.stream?sse(result):json(result)}
+ if(path==='/api/chat'&&req.method==='POST'){const b=await req.json();if(typeof b.message!=='string'||!b.message.trim()||b.message.length>2000)return json({error:'Enter a message up to 2,000 characters.'},400);const weather=/\b(weather|mausam)\b/i.test(b.message)&&/suggest|recommend|eat|food|khau|khaun|batao|khana|meal/i.test(b.message);
+ const interpretation=weather?{hint:{weather:await cityWeather(u.profile.city)},provider:'local',attempts:[]}:asksForCartPreview(b.message)?{hint:{},provider:'local',attempts:[]}:await modelHint(b.message,env);const result={...agentTurn(b.message,u.profile,u.state,interpretation.hint),provider:interpretation.provider,provider_attempts:interpretation.attempts};await save(env,u);return b.stream?sse(result):json(result)}
  const aliases={'/api/search':'search_restaurants','/api/menu':'get_menu','/api/cart/add':'add_to_cart','/api/cart':'view_cart','/api/order/preview':'preview_order','/api/order/place':'place_order','/api/order/track':'track_order','/api/order/cancel':'cancel_order'};
  const n=aliases[path];if(n){if(writes.has(n)&&req.method!=='POST')return json({error:'POST required'},405);const a=req.method==='GET'?Object.fromEntries(url.searchParams):await req.json();const result=execute(n,a,u.profile,u.state);if(writes.has(n))await save(env,u);return json(result)}
  return json({error:'Unknown endpoint'},404)}
