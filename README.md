@@ -2,7 +2,7 @@
 
 A food-delivery marketplace and conversational ordering assistant built for the Twiggy Genie challenge using the supplied dataset. This is a simulated commerce application: orders do not charge money or dispatch delivery riders.
 
-Earlier hosted build (these local changes require redeployment): https://twiggy-genie-food.bizines-3090.chatgpt.site
+Live site (D1 storage): https://twiggy-genie-food.bizines-3090.chatgpt.site
 
 ## Run locally (Windows CMD)
 
@@ -40,7 +40,7 @@ SUPABASE_ANON_KEY=YOUR_PUBLISHABLE_OR_ANON_KEY
 SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVER_SECRET_OR_SERVICE_ROLE_KEY
 ```
 4. Start with `npm run dev`. All account identity verification is delegated to Supabase Auth; user profile/cart/orders and hashed app sessions are persisted in PostgreSQL. Supabase user metadata initializes the profile on first verified sign-in; subsequent sign-in does not overwrite saved preferences. The service role stays on the server. The tables have RLS enabled and revoke browser roles' access; the server authorizes every user-scoped operation. No automatic migration of existing D1 accounts is attempted.
-5. For a hosted Site, configure the keys privately in its runtime environment settings and redeploy. No Supabase project credentials are included. Without all three environment values, Supabase mode is not usable. With no Supabase variables, the local/hosted D1 fallback works. The REST adapter has mock coverage and was verified with live PostgreSQL guest profile writes and reads. Email signup and login still need live verification.
+5. For a hosted Site, configure the keys privately in its runtime environment settings and redeploy. No Supabase project credentials are included. Without all three environment values, Supabase mode is not usable. With no Supabase variables, the local/hosted D1 fallback works. The REST adapter has mock coverage and was verified with live PostgreSQL guest profile writes and reads. A temporary confirmed Supabase account verified login, logout, session revocation and preference persistence locally. Signup email delivery was skipped. The public deployment uses D1 and has a separate account store.
 
 ### Authentication in fallback mode
 Real email/password signup and login use salted password hashes, a seven-day HttpOnly SameSite=Strict session cookie (Secure on HTTPS), hashed session tokens, login rate limiting, and logout session revocation. The versioned chained PBKDF2 implementation works with the Worker limit but is not independently audited. Email ownership verification and password recovery are not implemented in the fallback. Supabase mode can enforce ownership verification via managed Auth; password recovery UI is not implemented. Use a unique demo password.
@@ -48,7 +48,7 @@ Real email/password signup and login use salted password hashes, a seven-day Htt
 ### Test token (required contract)
 
 ```bash
-BASE=http://localhost:3000
+BASE=https://twiggy-genie-food.bizines-3090.chatgpt.site
 TOKEN=$(curl -s -X POST "$BASE/api/eval/token" \
  -H 'Content-Type: application/json' \
  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | python -c 'import sys,json;print(json.load(sys.stdin)["token"])')
@@ -62,7 +62,7 @@ Streamable HTTP, stateless JSON-RPC at `/mcp`. Use Bearer authorization: `Author
 Inspector configuration (Streamable HTTP): URL `$BASE/mcp`, custom header Authorization `Bearer <token>`. Cursor remote MCP configuration:
 
 ```json
-{"mcpServers":{"twiggy":{"url":"http://localhost:3000/mcp","headers":{"Authorization":"Bearer YOUR_TEST_TOKEN"}}}}
+{"mcpServers":{"twiggy":{"url":"https://twiggy-genie-food.bizines-3090.chatgpt.site/mcp","headers":{"Authorization":"Bearer YOUR_TEST_TOKEN"}}}}
 ```
 
 Example protocol calls:
