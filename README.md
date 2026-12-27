@@ -115,7 +115,7 @@ If Gemini times out, responds non-2xx, or returns invalid structured output, Gen
 
 ## Results (local HTTP evaluation)
 
-`npm test`: 26/26 tests passed, covering MCP handshake/list, authentication, diet/allergens, closed restaurant, user isolation, invalid/replayed confirmations, revision-bound preview and extra approvals, city change, email signup/login/logout, persisted profile, simulated payments, Mumbai catalogue coverage, protected dashboard/account routes, exact existing-cart request, search relevance, alternative confirmation, mocked provider failover and Supabase adapter request isolation.
+`npm test`: 27/27 tests passed, covering MCP handshake/list, authentication, diet/allergens, closed restaurant, user isolation, invalid/replayed confirmations, revision-bound preview and extra approvals, city change, email signup/login/logout, persisted profile, simulated payments, Mumbai catalogue coverage, protected dashboard/account routes, exact existing-cart request, search relevance, alternative confirmation, mocked provider failover and Supabase adapter request isolation.
 
 `npm run eval`: runs all 40 supplied sample intents using fresh users over HTTP, including explicit confirmation if the agent produces a preview. Scoring is deterministic and is not an independent hidden-test score.
 

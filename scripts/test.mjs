@@ -109,6 +109,35 @@ test('Simulator, expiry and catalogue isolation use the same commerce rules',asy
  }
  assert.throws(()=>execute('cancel_order',{order_id:order.id},user,state),/preparation/);
 });
+test('Dashboard boots with real selector semantics and renders only eligible dishes',async()=>{
+ const nodes=new Map();
+ const element=()=>({hidden:true,classList:{toggle(){},add(){},remove(){}},setAttribute(k,v){this[k]=v},addEventListener(){}});
+ const filters=['all','veg','jain'].map(filter=>({...element(),dataset:{filter}}));
+ const document={
+  addEventListener(){},body:{style:{}},
+  querySelectorAll:s=>s==='.filter'?filters:[],
+  querySelector(s){
+   if(s==='.filter')return filters[0];
+   if(!nodes.has(s))nodes.set(s,element());
+   return nodes.get(s)
+  }
+ };
+ const signup=await fetch(app.url+'/api/auth/signup',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({name:'Dashboard Test',email:'dashboard@example.com',password:crypto.randomUUID(),diet:'nonveg',city:'Delhi'})});
+ const headers={cookie:signup.headers.get('set-cookie').split(';')[0],'Content-Type':'application/json'};
+ await fetch(app.url+'/api/order-diet',{method:'POST',headers,body:JSON.stringify({diet:'veg'})});
+ const source=readFileSync(new URL('../client/app.js',import.meta.url),'utf8');
+ const context={document,window:{addEventListener(){},scrollTo(){}},location:{pathname:'/dashboard',hash:''},
+  localStorage:{getItem(){},setItem(){},removeItem(){}},setTimeout(){},clearTimeout,clearInterval,
+  fetch:path=>fetch(app.url+path,{headers})};
+ await vm.runInNewContext(source.replace('}boot();','}return boot();'),context);
+ assert.equal(document.querySelector('#dashboardApp').hidden,false,document.querySelector('#toast').textContent);
+ assert.equal(filters[1]['aria-pressed'],'true');
+ assert.equal(filters[0]['aria-pressed'],'false');
+ const html=document.querySelector('#dishes').innerHTML;
+ assert.match(html,/dish-card/);
+ assert.doesNotMatch(html,/Non-veg|Chicken|Egg Fried Rice/);
+});
 test('MCP handshake and required tools',async()=>{let r=await request('/mcp',u,{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26'}});assert.equal(r.result.protocolVersion,'2025-03-26');r=await request('/mcp',u,{jsonrpc:'2.0',id:2,method:'tools/list'});assert.equal(r.result.tools.length,8)});
 test('MCP denies missing bearer',async()=>assert.equal((await request('/mcp',null,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'view_cart'}})).status,401));
 test('Allergens and diet blocked',async()=>{assert.equal((await mcp(u,'add_to_cart',{dish_id:unsafe.id})).isError,true);const d=dishes.find(d=>restaurants.find(r=>r.id===d.restaurant_id).city===p.city&&d.veg_type==='nonveg');assert.equal((await mcp(u,'add_to_cart',{dish_id:d.id})).isError,true)});
