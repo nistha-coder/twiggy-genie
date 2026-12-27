@@ -138,6 +138,50 @@ test('Dashboard boots with real selector semantics and renders only eligible dis
  assert.match(html,/dish-card/);
  assert.doesNotMatch(html,/Non-veg|Chicken|Egg Fried Rice/);
 });
+test('Mild rice, flexible follow-ups and a cart already over budget',async()=>{
+ const user={city:'Bengaluru',diet:'jain',allergens:['peanut','gluten'],budget:500};
+ const token=await newUser(user);
+ const chat=message=>request('/api/chat',token,{message});
+ await mcp(token,'add_to_cart',{dish_id:'D2106',quantity:2});
+ const blocked=await chat('okay not spicy but contains rice');
+ assert.equal(blocked.action,'clarify');
+ assert.match(blocked.message,/₹182 over/);
+ assert.equal(blocked.cart.total,682);
+ await mcp(token,'add_to_cart',{dish_id:'D2106',quantity:0});
+ const choices=await chat('no nothing it can be anything');
+ assert.equal(choices.action,'alternative');
+ assert.ok(choices.suggestions.length&&choices.suggestions.every(d=>allowed(d,profile(user))&&d.spice_level<=2));
+ const rice=await chat('i want to eat something which contains rice');
+ assert.equal(rice.action,'preview',rice.message);
+ assert.match(rice.cart.items[0].name,/rice|biryani/i);
+ assert.ok(rice.cart.items[0].spice_level<=2);
+ assert.equal((await chat('rice')).action,'clarify');
+});
+test('Profile edits require an address and persist only valid changes',async()=>{
+ const token=await newUser({city:'Delhi',allergens:[],diet:'veg'});
+ const update=body=>request('/api/profile',token,body);
+ assert.equal((await update({name:'First',address:'  Flat 2, Test Road  '})).profile.address,'Flat 2, Test Road');
+ assert.equal((await update({name:'Rejected',address:'  '})).status,400);
+ assert.equal((await request('/api/me',token)).profile.name,'First');
+ assert.equal((await update({name:'Second',address:'Flat 3'})).profile.name,'Second');
+ assert.equal((await request('/api/me',token)).profile.address,'Flat 3');
+});
+test('Voice fills the draft for review and reads the latest reply on demand',()=>{
+ const source=readFileSync(new URL('../client/app.js',import.meta.url),'utf8');
+ const input={value:'',focus(){}},button={};
+ let recognition,spoken;
+ class SpeechRecognition{start(){recognition=this}}
+ const voice=vm.runInNewContext(source.slice(source.indexOf('let voiceInput='),source.indexOf('function renderGenie()'))+';({dictate,readReply})',{
+  window:{SpeechRecognition,speechSynthesis:{speak:u=>spoken=u.text}},
+  SpeechSynthesisUtterance:class{constructor(text){this.text=text}},
+  messages:[{role:'bot',text:'Your cart is ready'}],$:id=>id==='#chatInput'?input:button
+ });
+ voice.dictate();
+ recognition.onresult({results:[[{transcript:'rice please'}]]});
+ recognition.onend();
+ assert.equal(input.value,'rice please');assert.equal(button.textContent,'Speak');
+ voice.readReply();assert.equal(spoken,'Your cart is ready');
+});
 test('MCP handshake and required tools',async()=>{let r=await request('/mcp',u,{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26'}});assert.equal(r.result.protocolVersion,'2025-03-26');r=await request('/mcp',u,{jsonrpc:'2.0',id:2,method:'tools/list'});assert.equal(r.result.tools.length,8)});
 test('MCP denies missing bearer',async()=>assert.equal((await request('/mcp',null,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'view_cart'}})).status,401));
 test('Allergens and diet blocked',async()=>{assert.equal((await mcp(u,'add_to_cart',{dish_id:unsafe.id})).isError,true);const d=dishes.find(d=>restaurants.find(r=>r.id===d.restaurant_id).city===p.city&&d.veg_type==='nonveg');assert.equal((await mcp(u,'add_to_cart',{dish_id:d.id})).isError,true)});
@@ -153,6 +197,8 @@ test('Email account signup, hashed-session cookie, profile and order persistence
  const signup=await post('/api/auth/signup',{email,password,name:'Demo User',phone:'9876543210',city:'Bengaluru'});
  assert.equal(signup.status,200,JSON.stringify(signup.body));assert.equal(signup.body.signed_in,true);assert.equal(signup.body.email,email);assert.ok(signup.header.includes('HttpOnly'));assert.ok(!JSON.stringify(signup.body).includes(password));assert.ok(signup.cookie);
  const cookie=signup.cookie;
+ const blank=await post('/api/profile',{address:'   ',name:'Unsaved'},cookie);
+ assert.equal(blank.status,400);
  const prof=await post('/api/profile',{diet:'veg',allergens:['peanut'],budget:550,address:'Test demo address',phone:'9000000000'},cookie);assert.equal(prof.body.profile.address,'Test demo address');assert.equal(prof.body.profile.budget,550);assert.equal(prof.body.profile.phone,'9000000000');
  const dish=dishes.find(d=>allowed(d,profile({diet:'veg',city:'Bengaluru',allergens:['peanut'],budget:550}))&&d.price<=550);
  assert.equal((await post('/api/cart/add',{dish_id:dish.id,quantity:1},cookie)).status,200);

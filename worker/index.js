@@ -111,7 +111,12 @@ export default {async fetch(req,env){const url=new URL(req.url),path=url.pathnam
   await save(env,u);
   return json(userInfo(u))
  }
- if(path==='/api/profile'&&req.method==='POST'){const b=await req.json(),old=u.profile;u.profile=profile({...old,...b,orderDiet:old.orderDiet,...(b.city&&b.city!==old.city?{lat:null,lng:null}:{})});for(const id of Object.keys(u.state.cart))if(!allowed(dmap.get(id),{...u.profile,orderDiet:null}))delete u.state.cart[id];u.state.confirmation=null;u.state.chat={};await save(env,u);return json(userInfo(u))}
+ if(path==='/api/profile'&&req.method==='POST'){const b=await req.json(),old=u.profile;
+ const address=b.address===undefined?old.address:b.address;
+ const cityOnly=Object.keys(b).length===1&&typeof b.city==='string';
+ if(('address' in b||u.account_email&&!cityOnly)&&(typeof address!=='string'||!address.trim()||address.trim().length>180))
+  return json({error:'Enter a delivery address of up to 180 characters before saving.'},400);
+ u.profile=profile({...old,...b,orderDiet:old.orderDiet,...(b.city&&b.city!==old.city?{lat:null,lng:null}:{})});for(const id of Object.keys(u.state.cart))if(!allowed(dmap.get(id),{...u.profile,orderDiet:null}))delete u.state.cart[id];u.state.confirmation=null;u.state.chat={};await save(env,u);return json(userInfo(u))}
  if(path==='/api/orders/events'&&req.method==='GET')return orderEvents(req,env,u);
  if(path==='/api/orders')return json({orders:u.state.orders.map(orderStatus)});
  if(path==='/api/chat/reset'&&req.method==='POST'){if(u.state.chat?.confirmation===u.state.confirmation?.id)u.state.confirmation=null;u.state.chat={};await save(env,u);return json({ok:true})}

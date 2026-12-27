@@ -77,6 +77,10 @@ Eight tools: **search_restaurants**, **get_menu**, **add_to_cart**, **view_cart*
 
 ## Genie
 
+Profile shows saved details with Edit profile and Cancel edits. Enter a delivery address to save changes. The header updates after a successful save.
+
+Use Speak to dictate a draft in supported browsers, review it and press Send. Read reply plays the latest answer. Microphone permission and browser speech support are required for dictation. A browser may use its own online speech service. Tests simulate these APIs. Genie suggests breakfast, lunch, snacks or dinner using India time and ranks matching dishes after applying preferences. Rice searches include rice dishes and biryanis.
+
 Veg only and Jain-friendly apply to browsing, the cart, Genie and MCP until you toggle the preference off or choose All food. Your saved profile still applies. Incompatible items stay visible with a warning. Remove them to continue. Select the filter again after upgrading because previous versions kept the selection only in browser memory.
 
 Try “not sweet, anything under 700 under 30 mins” or “sirf veg teekha 900 ke andar moongfali nahi”, followed by “do kar do”. Hinglish support covers a limited set of phrases. Dessert exclusions use the supplied Desserts category.
@@ -115,7 +119,7 @@ If Gemini times out, responds non-2xx, or returns invalid structured output, Gen
 
 ## Results (local HTTP evaluation)
 
-`npm test`: 27/27 tests passed, covering MCP handshake/list, authentication, diet/allergens, closed restaurant, user isolation, invalid/replayed confirmations, revision-bound preview and extra approvals, city change, email signup/login/logout, persisted profile, simulated payments, Mumbai catalogue coverage, protected dashboard/account routes, exact existing-cart request, search relevance, alternative confirmation, mocked provider failover and Supabase adapter request isolation.
+`npm test`: 30/30 tests passed, covering MCP handshake/list, authentication, diet/allergens, closed restaurant, user isolation, invalid/replayed confirmations, revision-bound preview and extra approvals, city change, email signup/login/logout, persisted profile, simulated payments, Mumbai catalogue coverage, protected dashboard/account routes, exact existing-cart request, search relevance, alternative confirmation, mocked provider failover and Supabase adapter request isolation.
 
 `npm run eval`: runs all 40 supplied sample intents using fresh users over HTTP, including explicit confirmation if the agent produces a preview. Scoring is deterministic and is not an independent hidden-test score.
 
@@ -125,7 +129,7 @@ If Gemini times out, responds non-2xx, or returns invalid structured output, Gen
 | Success | 36 (90%) |
 | Detected constraint violations | 0 |
 | Average tool calls | 2.70 |
-| Average local round-trip latency | 11.45 ms |
+| Average local round-trip latency | 11.60 ms |
 | LLM API cost | $0 (deterministic mode) |
 
 Full individual results in `eval-results.json`. Four failures: #15 and #29 have no chicken biryani at open restaurants in the selected city; #20 and #34 have no qualifying dessert. The agent refuses or suggests a safe alternative rather than silently violating constraints. During implementation, we changed the alternative search to first preserve cuisine and safety, and only then offer a clearly labeled other-cuisine option; this keeps the constraint violation count at zero. Local measured latency is not a hosted/provider latency claim.
