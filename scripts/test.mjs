@@ -292,6 +292,16 @@ test('Short checkout requests review the live Pune cart after a budget warning',
  assert.equal((await request('/api/orders',token)).orders.length,0);
  assert.equal((await chat('yes')).action,'placed');
 });
+test('The served HTML versions the dashboard script and stylesheet',async()=>{
+ const html=await (await fetch(app.url+'/')).text();
+ for(const file of ['app.js','style.css']){
+  const asset=html.match(new RegExp('/'+file+'\\?v=[a-f0-9]{16}'))?.[0];
+  assert.ok(asset,file);
+  const response=await fetch(app.url+asset);
+  assert.equal(response.headers.get('cache-control'),'no-cache');
+  assert.equal(await response.text(),readFileSync(new URL('../client/'+file,import.meta.url),'utf8'));
+ }
+});
 test('MCP handshake and required tools',async()=>{let r=await request('/mcp',u,{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26'}});assert.equal(r.result.protocolVersion,'2025-03-26');r=await request('/mcp',u,{jsonrpc:'2.0',id:2,method:'tools/list'});assert.equal(r.result.tools.length,8)});
 test('MCP denies missing bearer',async()=>assert.equal((await request('/mcp',null,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'view_cart'}})).status,401));
 test('Allergens and diet blocked',async()=>{assert.equal((await mcp(u,'add_to_cart',{dish_id:unsafe.id})).isError,true);const d=dishes.find(d=>restaurants.find(r=>r.id===d.restaurant_id).city===p.city&&d.veg_type==='nonveg');assert.equal((await mcp(u,'add_to_cart',{dish_id:d.id})).isError,true)});

@@ -90,8 +90,8 @@ async function modelHint(message,env,fetcher=fetch){
 }
 export default {async fetch(req,env){const url=new URL(req.url),path=url.pathname;try{
  if(supabaseConfigured(env))env={...env,DB:supabaseDB(env)};
- if(path==='/style.css')return new Response(CSS,{headers:{'Content-Type':'text/css; charset=utf-8'}});
- if(path==='/app.js')return new Response(JS,{headers:{'Content-Type':'text/javascript; charset=utf-8'}});
+ if(path==='/style.css')return new Response(CSS,{headers:{'Content-Type':'text/css; charset=utf-8','Cache-Control':'no-cache'}});
+ if(path==='/app.js')return new Response(JS,{headers:{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-cache'}});
  if(path.startsWith('/assets/')){const f=path.split('/').pop();if(assets[f])return new Response(Uint8Array.from(atob(assets[f]),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}});return new Response(null,{status:404})}
  if(path==='/mcp')return await handleMcp(req,env);
  if(path.startsWith('/api/auth/'))return await accountAuth(req,env,path);
