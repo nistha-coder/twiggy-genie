@@ -125,7 +125,7 @@ If Gemini times out, responds non-2xx, or returns invalid structured output, Gen
 
 ## Results (local HTTP evaluation)
 
-`npm test`: 35/35 tests passed, covering MCP handshake/list, authentication, diet/allergens, closed restaurant, user isolation, invalid/replayed confirmations, revision-bound preview and extra approvals, city change, email signup/login/logout, persisted profile, simulated payments, Mumbai catalogue coverage, protected dashboard/account routes, exact existing-cart request, search relevance, alternative confirmation, mocked provider failover and Supabase adapter request isolation.
+`npm test`: 36/36 tests passed, covering MCP handshake/list, authentication, diet/allergens, closed restaurant, user isolation, invalid/replayed confirmations, revision-bound preview and extra approvals, city change, email signup/login/logout, persisted profile, simulated payments, Mumbai catalogue coverage, protected dashboard/account routes, exact existing-cart request, search relevance, alternative confirmation, mocked provider failover and Supabase adapter request isolation.
 
 `npm run eval`: runs all 40 supplied sample intents using fresh users over HTTP, including explicit confirmation if the agent produces a preview. Scoring is deterministic and is not an independent hidden-test score.
 
@@ -135,7 +135,7 @@ If Gemini times out, responds non-2xx, or returns invalid structured output, Gen
 | Success | 36 (90%) |
 | Detected constraint violations | 0 |
 | Average tool calls | 2.70 |
-| Average local round-trip latency | 31.80 ms |
+| Average local round-trip latency | 10.45 ms |
 | LLM API cost | $0 (deterministic mode) |
 
 Full individual results in `eval-results.json`. Four failures: #15 and #29 have no chicken biryani at open restaurants in the selected city; #20 and #34 have no qualifying dessert. The agent refuses or suggests a safe alternative rather than silently violating constraints. During implementation, we changed the alternative search to first preserve cuisine and safety, and only then offer a clearly labeled other-cuisine option; this keeps the constraint violation count at zero. Local measured latency is not a hosted/provider latency claim.

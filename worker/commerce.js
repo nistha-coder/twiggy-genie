@@ -21,7 +21,7 @@ let results=dishes.filter(d=>{const r=rmap.get(d.restaurant_id);return r.city===
 results.sort((a,b)=>(query?queryRelevance(b,rmap.get(b.restaurant_id),query)-queryRelevance(a,rmap.get(a.restaurant_id),query):0)||b.rating-a.rating||eta(a,p)-eta(b,p)||a.price-b.price);
 const matching=[...new Set(results.map(d=>d.restaurant_id))].map(id=>restaurantSafe(rmap.get(id),p));
 return {city,restaurants:matching, dishes:results.slice(0,Math.min(3000,Math.max(1,+a.limit||40))).map(d=>decorate(d,p)),total_matches:results.length}}
-function cart(p,s){const items=Object.entries(s.cart).filter(([id,q])=>dmap.has(id)&&q>0).map(([id,quantity])=>({...decorate(dmap.get(id),p),dish_id:id,quantity,line_total:dmap.get(id).price*quantity}));const total=items.reduce((n,x)=>n+x.line_total,0);return {conflicts:items.filter(d=>!allowed(d,p)).map(d=>d.name),items,total,subtotal:total,delivery_fee:0,eta_minutes:items.length?Math.max(...items.map(x=>x.eta_minutes)):0,budget:p.budget,over_budget:total>p.budget,requires_extra_confirmation:total>2000}}
+function cart(p,s){const items=Object.entries(s.cart).filter(([id,q])=>dmap.has(id)&&q>0).map(([id,quantity])=>({...decorate(dmap.get(id),p),dish_id:id,quantity,line_total:dmap.get(id).price*quantity}));const total=items.reduce((n,x)=>n+x.line_total,0);return {chat_limit:s.chat?.filters?.max_total??null,conflicts:items.filter(d=>!allowed(d,p)).map(d=>d.name),items,total,subtotal:total,delivery_fee:0,eta_minutes:items.length?Math.max(...items.map(x=>x.eta_minutes)):0,budget:p.budget,over_budget:total>p.budget,requires_extra_confirmation:total>2000}}
 function fail(message){throw new Error(message)}
 function validCart(p,s){const c=cart(p,s);if(!c.items.length)fail('Your cart is empty.');if(c.items.some(d=>!allowed(d,p)))fail('Cart contains an unavailable dish or one that conflicts with your dietary requirements.');return c}
 const statuses=['PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED'];
@@ -71,6 +71,10 @@ const aliases={'one':1,'two':2,'three':3,'four':4,'five':5,'six':6,'ten':10};
 function localMeal(){
  const hour=(new Date(Date.now()+330*60000)).getUTCHours();
  return hour<11?'breakfast':hour<16?'lunch':hour<19?'evening snacks':'dinner'
+}
+// Short checkout requests can only open a preview, never authorize payment.
+function asksForCartPreview(text){
+ return /^(?:(?:ok[a-z]{0,3}|yes|please|haan|han|alright|sure|go ahead)[,\s]+)*(?:(?:place|complete|review|preview)\s+)?(?:my |the |this )?order(?:\s+(?:it|this|now|please|karo|kar do|the cart|my cart))*[.?! ]*$/.test(norm(text))
 }
 function normalizeRequest(text){
  return norm(text)
@@ -186,7 +190,7 @@ function hinglishReply(r,meal){
 function planTurn(text,p,s,hint={}){const originalCart={...s.cart};const trace=[], call=(n,a={})=>{try{const result=execute(n,a,p,s);trace.push({name:n,args:a,status:'ok'});return result}catch(e){trace.push({name:n,args:a,status:'error',message:e.message});throw e}};
 let t=normalizeRequest(text), c=s.chat||{}, reply;const result=(message,action='reply',data={})=>({message,action,trace,cart:cart(p,s),...data});
 try{
-const checkoutIntent=/\b(checkout|check out|preview (?:my |the )?order|place (?:my |the )?order|complete (?:my |the )?order)\b/.test(t)||(/\b(cart|basket)\b/.test(t)&&/\b(order|checkout|buy|purchase|place|pay|confirm|proceed)\b/.test(t));
+const checkoutIntent=asksForCartPreview(t)||/\b(checkout|check out|preview (?:my |the )?order|place (?:my |the )?order|complete (?:my |the )?order)\b/.test(t)||(/\b(cart|basket)\b/.test(t)&&/\b(order|checkout|buy|purchase|place|pay|confirm|proceed)\b/.test(t));
 const confirmIntent=/^(yes(?:[, ]+(?:please|confirm|place (?:it|(?:the |my )?order)|go ahead))?|confirm|haan|confirm order)[.! ]*$/.test(t);
 if(confirmIntent&&c.confirmation){
  if(!s.confirmation||c.confirmation!==s.confirmation.id||Date.now()>=s.confirmation.expires){
@@ -240,7 +244,7 @@ if(checkoutIntent){
  const filters=parseIntent(text,p,c.filters);s.chat={filters,checkoutPending:true};
  const current=call('view_cart');if(!current.items.length){return result('Your cart is empty. What would you like to eat? I can find a dish or you can add food from the menu.','clarify')}
  const issue=chatCartConflict(p,s,filters);if(issue)return result(issue,'clarify');
- const preview=call('preview_order');s.chat={...c,filters,checkoutPending:false,confirmation:preview.confirmation_id,extra:false,lastDish:current.items.length===1?current.items[0].id:c.lastDish};
+ const preview=call('preview_order');s.chat={filters,checkoutPending:false,confirmation:preview.confirmation_id,extra:false,lastDish:current.items.length===1?current.items[0].id:c.lastDish};
  const list=current.items.map(d=>d.quantity+' × '+d.name).join(', ');return result('Your cart has '+list+'. Total ₹'+preview.total+', estimated '+preview.eta_minutes+' min. '+(preview.requires_extra_confirmation?'This is over ₹2,000; I will request an additional confirmation. ':preview.over_budget?'This is above your saved budget; I will ask for additional approval. ':'')+'Shall I place this order?','preview',{preview})
 }
 if((hint.action==='view_cart'&&!/suggest|show me (?:dinner|evening|breakfast|lunch)/.test(t))||(/\b(cart|basket)\b/.test(t)&&/\b(view|show|what|how much|check|total|see|list)\b/.test(t))){const v=call('view_cart');return result(v.items.length?'Your cart: '+v.items.map(d=>d.quantity+' × '+d.name).join(', ')+'. Total ₹'+v.total+'. Ask me to checkout when ready.':'Your cart is empty. Tell me what you would like to eat.')}

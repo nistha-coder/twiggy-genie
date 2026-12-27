@@ -275,6 +275,23 @@ test('A stale yes refreshes checkout and vague budget increases never authorize 
  assert.equal((await chat('yes')).action,'preview');
  assert.equal((await request('/api/orders',token)).orders.length,0);
 });
+test('Short checkout requests review the live Pune cart after a budget warning',async()=>{
+ const token=await newUser({city:'Pune',diet:'nonveg',allergens:[],budget:1500});
+ const chat=message=>request('/api/chat',token,{message});
+ const set=quantity=>mcp(token,'add_to_cart',{dish_id:'D1472',quantity,replace:true});
+ assert.equal((await chat('okaty order')).action,'clarify');
+ await set(2);
+ assert.equal((await chat('checkout my cart under 300')).action,'clarify');
+ await set(1);
+ for(const text of ['okaty order','okay order','order','ok order it','order karo','please order now']){
+  const r=await chat(text);
+  assert.equal(r.action,'preview',r.message);
+  assert.deepEqual(r.trace.map(step=>step.name),['view_cart','preview_order']);
+  assert.equal(r.cart.total,231);assert.equal(r.cart.budget,1500);assert.equal(r.cart.chat_limit,300);
+ }
+ assert.equal((await request('/api/orders',token)).orders.length,0);
+ assert.equal((await chat('yes')).action,'placed');
+});
 test('MCP handshake and required tools',async()=>{let r=await request('/mcp',u,{jsonrpc:'2.0',id:1,method:'initialize',params:{protocolVersion:'2025-03-26'}});assert.equal(r.result.protocolVersion,'2025-03-26');r=await request('/mcp',u,{jsonrpc:'2.0',id:2,method:'tools/list'});assert.equal(r.result.tools.length,8)});
 test('MCP denies missing bearer',async()=>assert.equal((await request('/mcp',null,{jsonrpc:'2.0',id:2,method:'tools/call',params:{name:'view_cart'}})).status,401));
 test('Allergens and diet blocked',async()=>{assert.equal((await mcp(u,'add_to_cart',{dish_id:unsafe.id})).isError,true);const d=dishes.find(d=>restaurants.find(r=>r.id===d.restaurant_id).city===p.city&&d.veg_type==='nonveg');assert.equal((await mcp(u,'add_to_cart',{dish_id:d.id})).isError,true)});
