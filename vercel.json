@@ -1,0 +1,11 @@
+{
+  "framework": null,
+  "buildCommand": "echo Frontend ready",
+  "outputDirectory": "client",
+  "rewrites": [
+    {
+      "source": "/:path*",
+      "destination": "https://twiggy-genie-hup5.onrender.com/:path*"
+    }
+  ]
+}
