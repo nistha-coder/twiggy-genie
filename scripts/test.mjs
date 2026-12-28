@@ -523,3 +523,39 @@ test('SQLite profile and cart survive a server restart',async()=>{
   rmdirSync(dir);
  }
 });
+
+test('Weather chat uses a city forecast on provider failure and caches it',async t=>{
+ const real=globalThis.fetch;
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(String(url).startsWith(app.url))return real(url,options);
+  calls.push(String(url));
+  if(String(url).includes('open-meteo'))return new Response('',{status:429});
+  const data={instant:{details:{air_temperature:19.8}},next_1_hours:{details:{precipitation_amount:1}}};
+  return Response.json({properties:{timeseries:[{time:new Date().toISOString(),data}]}})
+ });
+ const token=await newUser({...p,city:'Mumbai'});
+ for(const message of ['Suggest something based on weather','mausam']){
+  const r=await request('/api/chat',token,{message});
+  assert.match(r.message,/Rain forecast in Mumbai.*20.*MET Norway/);
+  assert.ok(r.suggestions.length);
+  assert.equal(r.cart.total,0);
+ }
+ assert.equal(calls.length,2);
+ assert.match(calls[1],/lat=19.076&lon=72.8777/);
+});
+test('Weather chat handles current readings and unavailable providers',async t=>{
+ const real=globalThis.fetch;
+ t.mock.method(globalThis,'fetch',async(url,options)=>{
+  if(String(url).startsWith(app.url))return real(url,options);
+  if(String(url).includes('latitude=28.6139'))return Response.json({current:{temperature_2m:33,precipitation:0}});
+  throw Error('offline')
+ });
+ for(const [city,expected] of [['Delhi',/Delhi.*33.*Open-Meteo/],['Chennai',/weather unavailable/]]){
+  const token=await newUser({...p,city});
+  const r=await request('/api/chat',token,{message:'weather'});
+  assert.match(r.message,expected);
+  assert.ok(r.suggestions.length);
+  assert.equal(r.cart.total,0)
+ }
+});

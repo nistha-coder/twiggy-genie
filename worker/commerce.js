@@ -102,11 +102,14 @@ const name=[...new Set(dishes.map(d=>d.name))].sort((a,b)=>b.length-a.length).fi
 else if(/\b(chicken|paneer|veg|vegetable|egg|mutton)\s+(?:dum\s+)?bir[yi]+ani\b/.test(t)){a.query=t.match(/\b(chicken|paneer|veg|vegetable|egg|mutton)\s+(?:dum\s+)?bir[yi]+ani\b/)[1].replace('vegetable','veg')+' biryani';}else if(/\bpaneer\b/.test(t))a.query='paneer';else if(/\b(biryani|biriyani|dosa|idli|sambar|vada|pav bhaji|pani puri|dabeli|rasmalai|gulab jamun|brownie|custard|fried rice|noodles|manchurian|paratha|chole|dal makhani|khichdi|salad|fish fry|prawn curry|chicken kathi roll)\b/.test(t)){a.query=t.match(/\b(biryani|biriyani|dosa|idli|sambar|vada|pav bhaji|pani puri|dabeli|rasmalai|gulab jamun|brownie|custard|fried rice|noodles|manchurian|paratha|chole|dal makhani|khichdi|salad|fish fry|prawn curry|chicken kathi roll)\b/)[1].replace('biriyani','biryani');}else if(/\b(chicken|prawn|egg)\b/.test(t)&&!/allerg|no |without|free/.test(t))a.query=t.match(/\b(chicken|prawn|egg)\b/)[1];
 const restaurant=restaurants.find(r=>t.includes(norm(r.name)));if(restaurant)a.restaurant_id=restaurant.id;else if(/\bfrom [a-z ]+\d+\b/.test(t))a.missing_restaurant=true;
 const quantity=t.match(/(?:make it|for|order|get me|add)\s+(\d{1,2}|one|two|three|four|five|six|ten)\b/);if(quantity)a.quantity=aliases[quantity[1]]||+quantity[1];return a}
+function asksForWeather(text){
+ return /\b(weather|mausam|mausum)\b|\u092e\u094c\u0938\u092e/i.test(text)
+}
 function agentTurn(text,p,s,hint={}){
  const raw=norm(text);
  const hinglish=/[\u0900-\u097f]|\b(haan|han|nahi|nahin|mujhe|sakte|jismein|kuchh|achcha|mera|meri|mere|main apna|kuch|bhi|hai|hain|karo|kar do|chahiye|chahie|chawal|batao|dikhao|sirf|teekha|tikha|shakahari|kam|ke andar|rupaye|moongfali|khana|khau|khaun|abhi|yaar|bhai|mat|bina|wala|wali|kaise|kya|kitna|rakhna|karna|karungi|karunga|laga do|de do)\b/.test(raw);
  const timeBased=/\b(based on (?:the )?time|time of day|this time|right now|abhi|iss? time|according to (?:the )?time)\b/.test(raw)&&/suggest|recommend|eat|food|khau|khaun|batao|khaana|khana/.test(raw);
- const weatherRequest=/\b(weather|mausam)\b/.test(raw)&&/suggest|recommend|eat|food|khau|khaun|batao|khana|meal/.test(raw);
+ const weatherRequest=asksForWeather(raw);
  const decideForMe=/\b(?:u suggest|you suggest|you decide|surprise me|nothing in mind|tum batao|aap batao)\b/.test(raw);
  const meal=(timeBased||weatherRequest||decideForMe)?localMeal():null;
  const pending=s.chat?.budgetPrompt;
@@ -164,7 +167,7 @@ function agentTurn(text,p,s,hint={}){
  if(weatherRequest&&result.suggestions?.length){
   const w=hint?.weather;
   const first=result.suggestions[0];
-  const intro=w?(w.rain?'Rain in ':'')+p.city+' · '+w.temp+'°C (Open-Meteo). ':
+  const intro=w?(w.rain?(w.forecast?'Rain forecast in ':'Rain in '):'')+p.city+' \u00b7 '+w.temp+'\u00b0C ('+(w.forecast?'MET Norway forecast':'Open-Meteo')+'). ':
    (hinglish?'Live mausam nahi mila. ':'Live weather unavailable. ');
   result.message=intro+(hinglish?meal+' ke liye '+first.name+' ₹'+first.price+' mein try karoge?':'For '+meal+', I suggest '+first.name+' for ₹'+first.price+'. Which option would you like?')
  }

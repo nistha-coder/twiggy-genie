@@ -2,7 +2,9 @@
 
 A food-delivery marketplace and conversational ordering assistant built for the Twiggy Genie challenge using the supplied dataset. This is a simulated commerce application: orders do not charge money or dispatch delivery riders.
 
-Live site (D1 storage): https://twiggy-genie-food.bizines-3090.chatgpt.site
+[Open Twiggy Genie](https://twiggy-genie-rosy-three.vercel.app/) | [GitHub repository](https://github.com/nistha-coder/twiggy-genie) | [Render backend](https://twiggy-genie-hup5.onrender.com)
+
+[Backend health](https://twiggy-genie-hup5.onrender.com/api/health) | [Original D1 deployment](https://twiggy-genie-food.bizines-3090.chatgpt.site)
 
 ## Run locally (Windows CMD)
 
@@ -77,7 +79,7 @@ Eight tools: **search_restaurants**, **get_menu**, **add_to_cart**, **view_cart*
 
 ## Genie
 
-Genie opens the same order-success dialog as manual checkout once placement succeeds. For weather suggestions, Twiggy requests current temperature and precipitation from [Open-Meteo](https://open-meteo.com/) using the city centre. If that lookup fails, Genie labels the fallback and uses India meal times.
+Genie opens the same order-success dialog as manual checkout once placement succeeds. For weather suggestions, Twiggy requests current temperature and precipitation from [Open-Meteo](https://open-meteo.com/) using the city centre. If that lookup fails, Genie tries the [MET Norway forecast](https://api.met.no/weatherapi/locationforecast/2.0/documentation) (data from MET Norway, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Forecast rain refers to the next hour. City results are cached in memory. If both services fail, Genie says so and uses Indian meal times.
 
 ### Group orders
 

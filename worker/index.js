@@ -88,15 +88,46 @@ async function modelHint(message,env,fetcher=fetch){
  }
  return {hint:{},provider:'local',attempts}
 }
+// Share in-flight lookups across requests. Only city-centre coordinates leave the app.
+const weatherCache=new Map();
 async function cityWeather(city){
- const [latitude,longitude]=centers[city];
- try{
-  const response=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+latitude+'&longitude='+longitude+'&current=temperature_2m,precipitation',{signal:AbortSignal.timeout(3500)});
-  if(!response.ok)return null;
-  const {current}=await response.json();
-  if(Number.isFinite(current?.temperature_2m))return {temp:Math.round(current.temperature_2m),rain:current.precipitation>0}
- }catch{}
- return null
+ if(!cities.includes(city))return null;
+ const cached=weatherCache.get(city);
+ if(cached && cached.until>Date.now())return cached.pending;
+ const [lat,lon]=centers[city];
+ const entry={until:Infinity};
+ entry.pending=(async()=>{
+  try{
+   const response=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&current=temperature_2m,precipitation',{signal:AbortSignal.timeout(4000)});
+   if(response.ok){
+    const {current}=await response.json();
+    if(Number.isFinite(current?.temperature_2m)&&Number.isFinite(current.precipitation)){
+     entry.until=Date.now()+600000;
+     return {temp:Math.round(current.temperature_2m),rain:current.precipitation>0}
+    }
+   }
+  }catch{/* Try the independent hourly forecast below. */}
+  try{
+   const response=await fetch('https://api.met.no/weatherapi/locationforecast/2.0/compact?lat='+lat+'&lon='+lon,{
+    headers:{'User-Agent':'TwiggyGenie/1.0 https://github.com/nistha-coder/twiggy-genie'},
+    signal:AbortSignal.timeout(4000)
+   });
+   if(response.ok){
+    const series=(await response.json()).properties.timeseries;
+    const hour=series.find(row=>Math.abs(Date.parse(row.time)-Date.now())<3600000)?.data;
+    const temp=hour?.instant?.details?.air_temperature;
+    const rain=hour?.next_1_hours?.details?.precipitation_amount;
+    if(Number.isFinite(temp)&&Number.isFinite(rain)){
+     entry.until=Math.max(Date.now()+600000,Date.parse(response.headers.get('expires'))||0);
+     return {temp:Math.round(temp),rain:rain>0,forecast:true}
+    }
+   }
+  }catch{/* No usable weather. Keep meal suggestions available. */}
+  entry.until=Date.now()+30000;
+  return null
+ })();
+ weatherCache.set(city,entry);
+ return entry.pending
 }
 
 // Invite holders get a restricted menu and aggregate cart only. Host identity and
@@ -169,7 +200,7 @@ export default {async fetch(req,env){const url=new URL(req.url),path=url.pathnam
  if(path==='/api/orders/events'&&req.method==='GET')return u.state.orders.length?orderEvents(req,env,u):new Response(null,{status:204});
  if(path==='/api/orders')return json({orders:u.state.orders.map(orderStatus),storage:supabaseConfigured(env)?'supabase':'d1_or_sqlite'});
  if(path==='/api/chat/reset'&&req.method==='POST'){if(u.state.chat?.confirmation===u.state.confirmation?.id)u.state.confirmation=null;u.state.chat={};await save(env,u);return json({ok:true,cart:cart(u.profile,u.state)})}
- if(path==='/api/chat'&&req.method==='POST'){const b=await req.json();if(typeof b.message!=='string'||!b.message.trim()||b.message.length>2000)return json({error:'Enter a message up to 2,000 characters.'},400);const weather=/\b(weather|mausam)\b/i.test(b.message)&&/suggest|recommend|eat|food|khau|khaun|batao|khana|meal/i.test(b.message);
+ if(path==='/api/chat'&&req.method==='POST'){const b=await req.json();if(typeof b.message!=='string'||!b.message.trim()||b.message.length>2000)return json({error:'Enter a message up to 2,000 characters.'},400);const weather=asksForWeather(b.message);
  const interpretation=weather?{hint:{weather:await cityWeather(u.profile.city)},provider:'local',attempts:[]}:asksForCartPreview(b.message)?{hint:{},provider:'local',attempts:[]}:await modelHint(b.message,env);const result={...agentTurn(b.message,u.profile,u.state,interpretation.hint),provider:interpretation.provider,provider_attempts:interpretation.attempts};await save(env,u);return b.stream?sse(result):json(result)}
  const aliases={'/api/search':'search_restaurants','/api/menu':'get_menu','/api/cart/add':'add_to_cart','/api/cart':'view_cart','/api/order/preview':'preview_order','/api/order/place':'place_order','/api/order/track':'track_order','/api/order/cancel':'cancel_order'};
  const n=aliases[path];if(n){if(writes.has(n)&&req.method!=='POST')return json({error:'POST required'},405);const a=req.method==='GET'?Object.fromEntries(url.searchParams):await req.json();const result=execute(n,a,u.profile,u.state);if(writes.has(n))await save(env,u);return json(result)}
